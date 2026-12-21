@@ -1,0 +1,76 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ToastProvider } from "@sharadox/interface-web-library/toast";
+import { PartyNoteList } from "@sharadox/party-web-library/party-note-list";
+import type { PartyNoteListProperties } from "@sharadox/party-web-library/party-note-list/type";
+import type { PartyNote } from "@sharadox/party-web-library/party/type";
+
+afterEach(cleanup);
+
+const NOTES: PartyNote[] = [
+  { id: "n1", text: "Older.", createdAt: new Date("2026-12-01T10:00:00Z"), createdBy: null },
+  { id: "n2", text: "Newer.", createdAt: new Date("2026-12-02T10:00:00Z"), createdBy: "a" },
+];
+
+const list = (properties: Partial<PartyNoteListProperties>) => (
+  <ToastProvider label="Communications" dismissLabel="Dismiss">
+    <PartyNoteList
+      locale="en"
+      notes={Promise.resolve(NOTES)}
+      onAdd={vi.fn(async () => null)}
+      onDelete={vi.fn(async () => null)}
+      timeZone="Europe/Lisbon"
+      {...properties}
+    />
+  </ToastProvider>
+);
+
+test("while on their way, the card, a disabled Add Note and a skeleton", () => {
+  render(list({ notes: new Promise(() => {}) }));
+  expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Add Note" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+});
+
+test("shows the notes newest first, each with its time", async () => {
+  await act(async () => render(list({})));
+  const texts = screen.getAllByRole("listitem").map((item) => item.querySelector("p")!.textContent);
+  expect(texts).toEqual(["Newer.", "Older."]);
+  expect(screen.getAllByRole("listitem")[0]!.querySelector("time")!.getAttribute("dateTime")).toBe(
+    "2026-12-02T10:00:00.000Z",
+  );
+});
+
+test("adds a note at once, and takes it back when refused", async () => {
+  let answer: { reason: string } | null = { reason: "note-invalid" };
+  const onAdd = vi.fn(async () => answer);
+  await act(async () => render(list({ onAdd, notes: Promise.resolve([]), locale: "pt" })));
+  expect(screen.getByText("Ainda sem notas.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar Nota" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar Nota" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Nota" }), { target: { value: " Ligar amanhã. " } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar" })));
+  expect(onAdd).toHaveBeenCalledWith("Ligar amanhã.");
+  expect(screen.getByText("Uma nota tem de 1 a 10 000 caracteres.")).toBeTruthy();
+  expect(screen.queryByText("Ligar amanhã.")).toBeNull();
+  answer = null;
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar Nota" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Nota" }), { target: { value: "Ligar amanhã." } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar" })));
+  expect(screen.getByText("Ligar amanhã.")).toBeTruthy();
+  expect(screen.getByText("Adicionado.")).toBeTruthy();
+  // Not deletable until the page reads it again with its id.
+  expect((screen.getByRole("button", { name: "Eliminar" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("deletes a note at once", async () => {
+  const onDelete = vi.fn(async () => null);
+  await act(async () => render(list({ onDelete, timeZone: undefined })));
+  await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!));
+  expect(onDelete).toHaveBeenCalledWith("n2");
+  expect(screen.queryByText("Newer.")).toBeNull();
+  expect(screen.getByText("Deleted.")).toBeTruthy();
+});

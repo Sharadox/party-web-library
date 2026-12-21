@@ -1,0 +1,29 @@
+@use "style/party" as *;
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  width: 100%;
+  text-align: start;
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  legend {
+    margin-bottom: 8px;
+    padding: 0;
+    color: $soft;
+    font-size: $label-size;
+    font-weight: 600;
+  }
+}

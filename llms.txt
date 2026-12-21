@@ -5,6 +5,15 @@
 This file describes the repository itself, for language models and agents.
 
 - Repository: https://github.com/Sharadox/party-web-library (Sharadox organization; main branch `index`, work on `<feature>.development` → `development` → `index`)
+- Package: `@sharadox/party-web-library`, one entry point per module (`@sharadox/party-web-library/<module>`); README.md lists every export
 - Agents: AGENTS.md (purpose, layout, commands, rules, how its specialist agent works); the workspace guide is https://github.com/Sharadox/sharadox-tool/blob/index/AGENTS.md
 - Commands: pnpm install, pnpm test:unit, pnpm build, pnpm lint, pnpm type-check, pnpm verify
 - License: Sharadox Open Source License (Licença de Código Aberto Sharadox) 0.3.0; LICENSE.md links the binding Portuguese text (source/license/portuguese.md) and the English translation (source/license/english.md)
+
+## What it holds
+
+- Postgres tables (Kysely), migrated by `migrateParty(database, { schema = "platform", accountTable = "account.account", actorTable = "account.application_account" })`: `party` with exactly one of `party_person`/`party_company`, roles `party_client`/`party_supplier`/`party_referrer`, `party_tax_number`, `party_email` (+ `party_email_main`), `party_telephone`, `address` (+ `address_line_2`), `party_address`, `party_billing_address`, `party_note`, `party_language`, `party_account`, `party_contact_person`. Every table has a UUIDv7 `id` and the audit columns; the actor is the transaction setting `<schema>.actor`.
+- Functions: `createParty`, `readParty`, `listParties`, `updateParty`, `deleteParty`, `mergeParties`, `addPartyNote`, `deletePartyNote`, `linkParty`, `unlinkParty`, `readAccountParty`, `linkPartyOnSignIn` (links by a verified email through an injected `readVerifiedEmails(accountId)`), `deleteUnusedAddresses`. They throw `PartyRefusal` with a `reason` key when they refuse.
+- Operations for an API (agent-first): `createPartyOperations()` → `party-list`, `party-read`, `party-create`, `party-update`, `party-delete`, `party-link`, `party-unlink`, `party-merge`, `party-note-add`, `party-note-delete`, each `{ name, way, description, input, output, run }` with zod schemas.
+- Screens (React, English and Portuguese): `PartyCard`, `PartyBadges`, `PartyTable`, `PartyForm`, `PartyFields`, `PartyDetailCard`, `PartyDetailView`, `PartyAccountCard`, `PartyNoteList`; words in `PARTY_WORDS`.
+- Tests: `createTestPartyDatabase()` gives PGlite in memory with the tables and stand-in account tables.

@@ -1,0 +1,54 @@
+"use client";
+import { useMemo, useRef, useState } from "react";
+import { Button } from "@sharadox/interface-web-library/button";
+import { Card } from "@sharadox/interface-web-library/card";
+import { useScreenAction } from "@sharadox/interface-web-library/screen-action";
+import { PartyFields } from "@sharadox/party-web-library/party-fields";
+import { readPartyForm } from "@sharadox/party-web-library/party-form-read";
+import { explainPartyRefusal, PARTY_WORDS, say } from "@sharadox/party-web-library/party-words";
+import styles from "./index.module.scss";
+import type { PartyFormProperties } from "@sharadox/party-web-library/party-form/type";
+
+/**
+ * The form that adds a party (a client before any Account, a supplier, a referrer): `PartyFields` and Create, with a
+ * spinner on Create while it saves, and a notification of the result; the form empties once the party is made.
+ *
+ * @example
+ * <PartyForm locale="en" defaultRoles={["client"]} onCreate={createClient} />
+ */
+export function PartyForm({ onCreate, title, ...fields }: PartyFormProperties) {
+  const { locale } = fields;
+  const form = useRef<HTMLFormElement>(null);
+  const [pending, setPending] = useState(false);
+  const words = useMemo(
+    () => ({
+      done: say(PARTY_WORDS.party.created, locale),
+      failed: say(PARTY_WORDS.common.failed, locale),
+      explain: (refusal: { reason: string }) => explainPartyRefusal(refusal, locale),
+    }),
+    [locale],
+  );
+  const run = useScreenAction(words);
+  return (
+    <Card title={title ?? say(PARTY_WORDS.party.add, locale)}>
+      <form
+        ref={form}
+        className={styles.form}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setPending(true);
+          const made = await run(() => onCreate(readPartyForm(new FormData(event.currentTarget))));
+          setPending(false);
+          if (made) form.current!.reset();
+        }}
+      >
+        <PartyFields {...fields} />
+        <div className={styles.actions}>
+          <Button type="submit" look="primary" pending={pending} pendingLabel={say(PARTY_WORDS.common.saving, locale)}>
+            {say(PARTY_WORDS.party.create, locale)}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
