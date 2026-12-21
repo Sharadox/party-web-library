@@ -4,4 +4,13 @@ What changed in each version of `@sharadox/party-web-library`, newest first.
 
 ## 0.1.0
 
-Started from the Sharadox library template: the scaffold, its license and the branch flow.
+- Parties: people and companies, with roles (client, supplier, referrer), a tax number (the Portuguese NIF checked),
+  emails (one main), telephones in E.164, addresses (one billing), a language, notes and a company's contact persons.
+- Migrations built with database-web-library's schema helpers (UUIDv7 ids, audit columns, one table per type checked at
+  commit), into any schema (`platform` by default), and `createTestPartyDatabase` for tests.
+- Create, read, list (paged, by role, searched), update, delete, merge, notes, and the sweep of unused addresses.
+- Linking a party to an Account: by staff, and on sign-in by a verified email (`linkPartyOnSignIn`, with an injected
+  `readVerifiedEmails`).
+- `createPartyOperations`: every action as a declared operation with zod schemas, for an application's API.
+- Screens in English and Portuguese: `PartyCard`, `PartyTable`, `PartyForm`, `PartyDetailCard`, `PartyAccountCard`,
+  `PartyNoteList`.

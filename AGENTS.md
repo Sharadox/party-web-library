@@ -6,6 +6,15 @@ The guide for any agent (or person) working in this repository. It is vendor-neu
 
 Parties for web applications: the people and companies a business deals with (clients, suppliers, referrers), and the link between a Party and an Account.
 
+## Where it fits
+
+A library of the platform (see the workspace's `plan/2026-12-21-platform.md`, Libraries and Data model): it holds no
+other domain library's code and doesn't depend on the account system (the platform injects `readVerifiedEmails` and
+gives the account tables' names to `migrateParty`). Its tables follow the workspace's Database rules, built with
+database-web-library's helpers; its migrations are forward only (add a new numbered one, never edit an applied one).
+Every action is also an operation in `party-operation`; every screen's words are in `party-words`, in English and
+Portuguese.
+
 ## Layout
 
 - `source/`: the code, one thing per folder named after it (`index.ts(x)`, with `type.ts`, `index.module.scss`, `unit-test.ts(x)`, `benchmark-test.ts` beside it); imports use the package name (`@sharadox/<repository>/…`), never `@/`

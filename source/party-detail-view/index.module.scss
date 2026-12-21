@@ -1,0 +1,29 @@
+@use "style/party" as *;
+
+.details {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) 1fr;
+  gap: 10px 24px;
+  width: 100%;
+  margin: 0;
+  text-align: start;
+  dt {
+    color: $soft;
+    font-size: 14px;
+  }
+  dd {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    margin: 0;
+    color: $text;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 560px) {
+    grid-template-columns: 1fr;
+    dd {
+      margin-bottom: 8px;
+    }
+  }
+}
