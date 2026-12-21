@@ -1,5 +1,5 @@
 import { sql, type Kysely } from "kysely";
-import { databaseErrorCode } from "@sharadox/party-web-library/database-error-code";
+import { databaseErrorCode } from "@sharadox/database-web-library/database-error-code";
 import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { writePartyDetails } from "@sharadox/party-web-library/party-detail-write";
 import { PARTY_TABLES } from "@sharadox/party-web-library/party-migration";
