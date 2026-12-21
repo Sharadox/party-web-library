@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import { databaseErrorCode } from "@sharadox/party-web-library/database-error-code";
-import { inTransaction } from "@sharadox/party-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { PartyRefusal } from "@sharadox/party-web-library/party-refusal";
 import type { PartyDatabase } from "@sharadox/party-web-library/party-database/type";
 

@@ -1,6 +1,6 @@
 import type { Kysely } from "kysely";
 import { readAccountParty } from "@sharadox/party-web-library/account-party-read";
-import { inTransaction } from "@sharadox/party-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import type { PartyDatabase } from "@sharadox/party-web-library/party-database/type";
 import type { PartySignInLink, VerifiedEmailRead } from "@sharadox/party-web-library/party-sign-in-link/type";
 

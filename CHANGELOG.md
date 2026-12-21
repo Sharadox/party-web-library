@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.2.0
+
+Transactions come from database-web-library's `inTransaction` (`transaction`, 0.7.0): the own `database-transaction` module is gone (nothing outside imported it).
+
 ## 0.1.0
 
 - Parties: people and companies, with roles (client, supplier, referrer), a tax number (the Portuguese NIF checked),
