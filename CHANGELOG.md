@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.3.0
+
+Database errors are read with database-web-library's `databaseErrorCode` (0.8.0); the library's own `database-error-code` export is gone.
+
 ## 0.2.0
 
 Transactions come from database-web-library's `inTransaction` (`transaction`, 0.7.0): the own `database-transaction` module is gone (nothing outside imported it).
