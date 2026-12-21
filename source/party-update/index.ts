@@ -1,5 +1,5 @@
 import type { Kysely } from "kysely";
-import { inTransaction } from "@sharadox/party-web-library/database-transaction";
+import { inTransaction } from "@sharadox/database-web-library/transaction";
 import { writePartyDetails } from "@sharadox/party-web-library/party-detail-write";
 import { normalizePartyName } from "@sharadox/party-web-library/party-name-normalize";
 import { PartyRefusal } from "@sharadox/party-web-library/party-refusal";

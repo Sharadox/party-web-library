@@ -147,7 +147,7 @@ throw `PartyRefusal` (with a `reason`) when they refuse; anything else thrown is
 - **`party`** `PARTY_KINDS`, `PARTY_ROLES`, `PARTY_NAME_MAXIMUM_LENGTH`, `PARTY_NOTE_MAXIMUM_LENGTH`; types `Party`,
   `PartySummary`, `PartyInput`, `PartyUpdate`, `PartyAddress`, `PartyNote`, `TaxNumber`, `PartyKind`, `PartyRole`.
 - **`party-refusal`** `PartyRefusal`, `isPartyRefusal`; type `PartyRefusalReason`.
-- **`database-transaction`** `inTransaction`, **`database-error-code`** `databaseErrorCode`.
+- **`database-error-code`** `databaseErrorCode` (transactions: database-web-library's `transaction`).
 
 ### Operations (agent-first)
 
