@@ -6,6 +6,7 @@ import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { StatusBadge } from "@sharadox/interface-web-library/status-badge";
 import { useScreenAction } from "@sharadox/interface-web-library/screen-action";
 import { explainPartyRefusal, PARTY_WORDS, say } from "@sharadox/party-web-library/party-words";
+import styles from "./index.module.scss";
 import type { PartyAccountCardProperties } from "@sharadox/party-web-library/party-account-card/type";
 import type { Party } from "@sharadox/party-web-library/party/type";
 
@@ -49,13 +50,15 @@ function AccountView({ locale, party, onUnlink }: Shown) {
       description={party && say(linked ? PARTY_WORDS.account.linkedText : PARTY_WORDS.account.unlinkedText, locale)}
       action={action}
     >
-      {party ? (
-        <StatusBadge tone={linked ? "success" : "neutral"}>
-          {say(linked ? PARTY_WORDS.account.linked : PARTY_WORDS.account.unlinked, locale)}
-        </StatusBadge>
-      ) : (
-        <SkeletonValue width="10ch" label={say(PARTY_WORDS.common.loading, locale)} />
-      )}
+      <div className={styles.state}>
+        {party ? (
+          <StatusBadge tone={linked ? "success" : "neutral"}>
+            {say(linked ? PARTY_WORDS.account.linked : PARTY_WORDS.account.unlinked, locale)}
+          </StatusBadge>
+        ) : (
+          <SkeletonValue width="10ch" label={say(PARTY_WORDS.common.loading, locale)} />
+        )}
+      </div>
     </Card>
   );
 }

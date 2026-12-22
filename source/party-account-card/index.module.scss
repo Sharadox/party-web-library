@@ -1,0 +1,8 @@
+@use "style/party" as *;
+
+/* The badge in a row of its own, as wide as its words (a card's grid would stretch it across). */
+.state {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
