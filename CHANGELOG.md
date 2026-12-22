@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.3.2
+
+interface-web-library 0.5.3: one copy.
+
 ## 0.3.1
 
 PartyAccountCard keeps its badge as wide as its words (it stretched across the card). Moves to interface-web-library 0.5.2-development.50 (Card and EditablePanel wrap their actions on narrow screens; FilterBar wraps), the one interface build every site shares.
