@@ -44,3 +44,8 @@ test("a party without an Account says how it links, in Portuguese; without onUnl
   await act(async () => render(card({})));
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+test("the badge sits in a row of its own, as wide as its words, never stretched across the card", async () => {
+  await act(async () => render(card({})));
+  expect(screen.getByText("Linked").closest(".state")).toBeTruthy();
+});

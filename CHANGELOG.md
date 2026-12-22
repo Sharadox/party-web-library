@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.3.1
+
+PartyAccountCard keeps its badge as wide as its words (it stretched across the card). Moves to interface-web-library 0.5.2-development.50 (Card and EditablePanel wrap their actions on narrow screens; FilterBar wraps), the one interface build every site shares.
+
 ## 0.3.0
 
 Database errors are read with database-web-library's `databaseErrorCode` (0.8.0); the library's own `database-error-code` export is gone.
