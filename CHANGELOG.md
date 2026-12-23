@@ -4,7 +4,7 @@ What changed in each version of `@sharadox/party-web-library`, newest first.
 
 ## 0.3.6
 
-The Add forms' Kind is a choice: defaultKind starts it (Person unless told, Company for a supplier) or leaves it to choose (null), and Create without one says so under the Kind. Uses interface-web-library 0.5.6-development.63.
+The Add forms' Kind is a choice: defaultKind starts it (Person unless told, Company for a supplier) or leaves it to choose (null), and Create without one says so under the Kind. Uses interface-web-library 0.5.7-development.66.
 
 ## 0.3.5
 
