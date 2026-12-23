@@ -173,8 +173,10 @@ Client components; every word in English and Portuguese (`locale`); server actio
 - **`party-badges`** `PartyBadges({ locale, party })`: kind, roles, Account link.
 - **`party-table`** `PartyTable({ locale, parties, readPartyPage, partyHref, caption?, addAction? })`: a paged
   `DataTable`, cards on a phone, an empty state with the Add action.
-- **`party-form`** `PartyForm({ locale, onCreate, title?, defaultRoles?, defaultCountryCode?, languages? })`.
-- **`party-fields`** `PartyFields(…)`, and **`party-form-read`** `readPartyForm(form)`, `readPartyUpdate(form, party)`.
+- **`party-form`** `PartyForm({ locale, onCreate, title?, defaultRoles?, defaultKind?, defaultCountryCode?, languages? })`:
+  `defaultKind` starts the Kind (`person` unless told; `company` for a supplier), or `null` for none, which must then
+  be chosen (Create without one says so under the Kind and sends nothing).
+- **`party-fields`** `PartyFields({ …, defaultKind?, kindError?, onKindChange? })`, and **`party-form-read`** `readPartyForm(form)`, `readPartyUpdate(form, party)`.
 - **`party-detail-card`** `PartyDetailCard({ locale, party, onSave, … })`: read-only with Edit, Save and Cancel.
 - **`party-detail-view`** `PartyDetailView({ locale, values })`.
 - **`party-account-card`** `PartyAccountCard({ locale, party, onUnlink?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Account).

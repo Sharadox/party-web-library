@@ -43,3 +43,36 @@ test("keeps what was typed and says why when refused, in Portuguese", async () =
   expect(screen.getByText("Outra entidade tem esse NIF.")).toBeTruthy();
   expect(name.value).toBe("Ana");
 });
+
+test("defaultKind starts the Kind: a supplier as a Company", async () => {
+  const onCreate = vi.fn(async () => null);
+  render(form({ onCreate, defaultRoles: ["supplier"], defaultKind: "company" }));
+  expect(screen.getByRole("combobox", { name: "Kind" }).textContent).toContain("Company");
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Têxteis Lda" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+  expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "Têxteis Lda", kind: "company" }));
+});
+
+test("with no Kind to start from, it must be chosen: Create says so at the field, and sends once chosen", async () => {
+  const onCreate = vi.fn(async () => null);
+  render(form({ onCreate, defaultRoles: ["client"], defaultKind: null }));
+  const kind = screen.getByRole("combobox", { name: "Kind" });
+  expect(kind.textContent).toContain("Choose a Kind");
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ana Silva" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+  expect(onCreate).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toBe("Choose whether it is a person or a company.");
+  fireEvent.click(kind);
+  fireEvent.click(screen.getByRole("option", { name: "Person" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+  expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "Ana Silva", kind: "person" }));
+});
+
+test("the Kind's words in Portuguese", async () => {
+  render(form({ locale: "pt", defaultKind: null }));
+  expect(screen.getByRole("combobox", { name: "Tipo" }).textContent).toContain("Escolha um Tipo");
+  fireEvent.change(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "Ana" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Criar" })));
+  expect(screen.getByRole("alert").textContent).toBe("Escolha se é uma pessoa ou uma empresa.");
+});

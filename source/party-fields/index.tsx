@@ -7,11 +7,13 @@ import { PARTY_NAME_MAXIMUM_LENGTH, PARTY_ROLES } from "@sharadox/party-web-libr
 import { PARTY_WORDS, say } from "@sharadox/party-web-library/party-words";
 import styles from "./index.module.scss";
 import type { PartyFieldsProperties } from "@sharadox/party-web-library/party-fields/type";
+import type { PartyKind } from "@sharadox/party-web-library/party/type";
 
 /**
  * A party's fields, named for `readPartyForm` and `readPartyUpdate`: Name, Kind, Roles, Emails and Telephones (one per
  * line, the first email the main one), Tax Number and its country, one Address (an edited party's first) with its
- * billing mark, and Language. Filled from `party` when editing one.
+ * billing mark, and Language. Filled from `party` when editing one. A new party's Kind starts as `defaultKind`
+ * (Person by default), or as none to choose (`null`), with `kindError` under it when it is missing.
  *
  * @example
  * <form onSubmit={…}><PartyFields locale="en" defaultRoles={["client"]} defaultCountryCode="PT" /></form>
@@ -20,6 +22,9 @@ export function PartyFields({
   locale,
   party,
   defaultRoles = [],
+  defaultKind = "person",
+  kindError,
+  onKindChange,
   defaultCountryCode = "PT",
   languages = ["pt", "en"],
 }: PartyFieldsProperties) {
@@ -37,15 +42,24 @@ export function PartyFields({
         autoComplete="off"
         required
       />
-      <Select
-        label={say(words.kind, locale)}
-        name="kind"
-        defaultValue={party?.kind ?? "person"}
-        options={[
-          { value: "person", label: say(PARTY_WORDS.kind.person, locale) },
-          { value: "company", label: say(PARTY_WORDS.kind.company, locale) },
-        ]}
-      />
+      <div className={styles.field}>
+        <Select
+          label={say(words.kind, locale)}
+          name="kind"
+          defaultValue={party?.kind ?? defaultKind ?? ""}
+          placeholder={say(words.kindChoose, locale)}
+          onChange={(kind) => onKindChange?.(kind as PartyKind)}
+          options={[
+            { value: "person", label: say(PARTY_WORDS.kind.person, locale) },
+            { value: "company", label: say(PARTY_WORDS.kind.company, locale) },
+          ]}
+        />
+        {kindError && (
+          <span className={styles.error} role="alert">
+            {kindError}
+          </span>
+        )}
+      </div>
       <Select
         label={say(words.language, locale)}
         name="language"
