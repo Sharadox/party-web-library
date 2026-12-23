@@ -54,12 +54,16 @@ test("adds a note at once, and takes it back when refused", async () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Nota" }), { target: { value: " Ligar amanhã. " } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar" })));
   expect(onAdd).toHaveBeenCalledWith("Ligar amanhã.");
-  expect(screen.getByText("Uma nota tem de 1 a 10 000 caracteres.")).toBeTruthy();
-  expect(screen.queryByText("Ligar amanhã.")).toBeNull();
+  expect(screen.getAllByText("Uma nota tem de 1 a 10 000 caracteres.").length).toBeGreaterThan(0);
+  expect(screen.queryByRole("listitem")).toBeNull();
+  // Refused: the form stays open with what was typed, the refusal on the field.
+  const note = screen.getByRole("textbox", { name: "Nota" }) as HTMLTextAreaElement;
+  expect(note.value).toBe(" Ligar amanhã. ");
+  expect(note.getAttribute("aria-invalid")).toBe("true");
   answer = null;
-  fireEvent.click(screen.getByRole("button", { name: "Adicionar Nota" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Nota" }), { target: { value: "Ligar amanhã." } });
+  fireEvent.change(note, { target: { value: "Ligar amanhã." } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar" })));
+  expect(screen.queryByRole("textbox", { name: "Nota" })).toBeNull();
   expect(screen.getByText("Ligar amanhã.")).toBeTruthy();
   expect(screen.getByText("Adicionado.")).toBeTruthy();
   // Not deletable until the page reads it again with its id.
@@ -79,4 +83,17 @@ test("hideTitle: a page whose section is already headed Notes draws the card wit
   await act(async () => render(list({ hideTitle: true })));
   expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
   expect(screen.getByText("Newer.")).toBeTruthy();
+});
+
+test("a note that failed to reach the server keeps the form open as typed, with nothing marked", async () => {
+  const onAdd = vi.fn(async (): Promise<null> => {
+    throw new Error("offline");
+  });
+  await act(async () => render(list({ onAdd, notes: Promise.resolve([]) })));
+  fireEvent.click(screen.getByRole("button", { name: "Add Note" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Call back." } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  const note = screen.getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement;
+  expect(note.value).toBe("Call back.");
+  expect(note.getAttribute("aria-invalid")).toBeNull();
 });

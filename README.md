@@ -180,7 +180,8 @@ Client components; every word in English and Portuguese (`locale`); server actio
 - **`party-detail-card`** `PartyDetailCard({ locale, party, onSave, … })`: read-only with Edit, Save and Cancel.
 - **`party-detail-view`** `PartyDetailView({ locale, values })`.
 - **`party-account-card`** `PartyAccountCard({ locale, party, onUnlink?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Account).
-- **`party-note-list`** `PartyNoteList({ locale, notes, onAdd, onDelete, timeZone?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Notes).
+- **`party-note-list`** `PartyNoteList({ locale, notes, onAdd, onDelete, timeZone?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Notes). A new note shows at once while its form
+  stays open, Save showing its loader: done, the form closes; refused, it stays as typed with the refusal on the field.
 - **`party-words`** `PARTY_WORDS`, `say(text, locale)`, `explainPartyRefusal(refusal, locale)`.
 
 ## License
