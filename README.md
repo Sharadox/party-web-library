@@ -177,8 +177,8 @@ Client components; every word in English and Portuguese (`locale`); server actio
 - **`party-fields`** `PartyFields(…)`, and **`party-form-read`** `readPartyForm(form)`, `readPartyUpdate(form, party)`.
 - **`party-detail-card`** `PartyDetailCard({ locale, party, onSave, … })`: read-only with Edit, Save and Cancel.
 - **`party-detail-view`** `PartyDetailView({ locale, values })`.
-- **`party-account-card`** `PartyAccountCard({ locale, party, onUnlink? })`.
-- **`party-note-list`** `PartyNoteList({ locale, notes, onAdd, onDelete, timeZone? })`.
+- **`party-account-card`** `PartyAccountCard({ locale, party, onUnlink?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Account).
+- **`party-note-list`** `PartyNoteList({ locale, notes, onAdd, onDelete, timeZone?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Notes).
 - **`party-words`** `PARTY_WORDS`, `say(text, locale)`, `explainPartyRefusal(refusal, locale)`.
 
 ## License

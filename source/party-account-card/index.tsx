@@ -13,7 +13,7 @@ import type { Party } from "@sharadox/party-web-library/party/type";
 type Shown = Omit<PartyAccountCardProperties, "party"> & { party: Party | undefined };
 
 /** The card, with whether an Account is linked or (on its way) a skeleton. */
-function AccountView({ locale, party, onUnlink }: Shown) {
+function AccountView({ locale, party, onUnlink, hideTitle }: Shown) {
   const words = useMemo(
     () => ({
       done: say(PARTY_WORDS.account.unlinkDone, locale),
@@ -46,7 +46,7 @@ function AccountView({ locale, party, onUnlink }: Shown) {
     ) : undefined;
   return (
     <Card
-      title={say(PARTY_WORDS.field.account, locale)}
+      title={hideTitle ? undefined : say(PARTY_WORDS.field.account, locale)}
       description={party && say(linked ? PARTY_WORDS.account.linkedText : PARTY_WORDS.account.unlinkedText, locale)}
       action={action}
     >
