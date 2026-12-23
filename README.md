@@ -175,9 +175,11 @@ Client components; every word in English and Portuguese (`locale`); server actio
   `DataTable`, cards on a phone, an empty state with the Add action.
 - **`party-form`** `PartyForm({ locale, onCreate, title?, defaultRoles?, defaultKind?, defaultCountryCode?, languages? })`:
   `defaultKind` starts the Kind (`person` unless told; `company` for a supplier), or `null` for none, which must then
-  be chosen (Create without one says so under the Kind and sends nothing).
-- **`party-fields`** `PartyFields({ …, defaultKind?, kindError?, onKindChange? })`, and **`party-form-read`** `readPartyForm(form)`, `readPartyUpdate(form, party)`.
-- **`party-detail-card`** `PartyDetailCard({ locale, party, onSave, … })`: read-only with Edit, Save and Cancel.
+  be chosen (Create without one says so under the Kind and sends nothing). A refusal shows as a notification and on
+  the field it is about (a tax number another party has, on Tax Number), everything typed kept.
+- **`party-fields`** `PartyFields({ …, defaultKind?, kindError?, refusal?, onKindChange? })` (a `refusal` shows on the field it is about), `partyRefusalField(reason)` (`tax-number-taken` → `tax-number`, `email-invalid` → `emails`, `telephone-invalid` → `telephones`, `name-invalid` → `name`, `address-invalid` → `line-1`; null for none), and **`party-form-read`** `readPartyForm(form)`, `readPartyUpdate(form, party)`.
+- **`party-detail-card`** `PartyDetailCard({ locale, party, onSave, … })`: read-only with Edit, Save and Cancel; a
+  refusal shows as a notification, under the form and on the field it is about.
 - **`party-detail-view`** `PartyDetailView({ locale, values })`.
 - **`party-account-card`** `PartyAccountCard({ locale, party, onUnlink?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Account).
 - **`party-note-list`** `PartyNoteList({ locale, notes, onAdd, onDelete, timeZone?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Notes). A new note shows at once while its form

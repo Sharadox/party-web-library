@@ -40,7 +40,8 @@ test("keeps what was typed and says why when refused, in Portuguese", async () =
   const name = screen.getByRole("textbox", { name: "Nome" }) as HTMLInputElement;
   fireEvent.change(name, { target: { value: "Ana" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Criar" })));
-  expect(screen.getByText("Outra entidade tem esse NIF.")).toBeTruthy();
+  // On the Tax Number field, and as a notification.
+  expect(screen.getAllByText("Outra entidade tem esse NIF.")).toHaveLength(2);
   expect(name.value).toBe("Ana");
 });
 
@@ -75,4 +76,22 @@ test("the Kind's words in Portuguese", async () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "Ana" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Criar" })));
   expect(screen.getByRole("alert").textContent).toBe("Escolha se é uma pessoa ou uma empresa.");
+});
+
+test("a tax number another party has shows on the Tax Number field and as a notification, everything typed kept", async () => {
+  const onCreate = vi.fn(async (): Promise<{ reason: string } | null> => ({ reason: "tax-number-taken" }));
+  render(form({ onCreate }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Ana" } });
+  const taxNumber = screen.getByRole("textbox", { name: "Tax Number" }) as HTMLInputElement;
+  fireEvent.change(taxNumber, { target: { value: "501964843" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+  expect(taxNumber.value).toBe("501964843");
+  expect(taxNumber.getAttribute("aria-invalid")).toBe("true");
+  const said = screen.getAllByRole("alert").map((alert) => alert.textContent);
+  // On the field, and as a notification.
+  expect(said.filter((text) => text === "Another party has that tax number.")).toHaveLength(2);
+  // Sent again and done: the field is no longer marked.
+  onCreate.mockImplementation(async () => null);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+  expect(taxNumber.getAttribute("aria-invalid")).toBeNull();
 });
