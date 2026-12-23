@@ -18,7 +18,7 @@ type Shown = Omit<PartyNoteListProperties, "notes"> & { notes: PartyNote[] | und
 const identify = (note: PartyNote) => note.text;
 
 /** The card, with its notes or (on their way) a skeleton, Add Note first. */
-function NoteView({ locale, notes, onAdd, onDelete, timeZone }: Shown) {
+function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown) {
   const words = useMemo(
     () => ({
       done: say(PARTY_WORDS.common.done, locale),
@@ -41,7 +41,7 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone }: Shown) {
     </Button>
   );
   return (
-    <Card title={say(PARTY_WORDS.field.notes, locale)} action={add}>
+    <Card title={hideTitle ? undefined : say(PARTY_WORDS.field.notes, locale)} action={add}>
       {adding && (
         <form
           className={styles.form}

@@ -8,4 +8,6 @@ export interface PartyAccountCardProperties {
   party: Promise<Party>;
   /** Takes the link away (a server action around `unlinkParty`); without it, no Unlink button. */
   onUnlink?: () => Promise<ScreenAnswer>;
+  /** Draws the card without its own title, for a page whose section heading already says it. */
+  hideTitle?: boolean;
 }

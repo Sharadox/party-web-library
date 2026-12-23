@@ -74,3 +74,9 @@ test("deletes a note at once", async () => {
   expect(screen.queryByText("Newer.")).toBeNull();
   expect(screen.getByText("Deleted.")).toBeTruthy();
 });
+
+test("hideTitle: a page whose section is already headed Notes draws the card without its own title", async () => {
+  await act(async () => render(list({ hideTitle: true })));
+  expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
+  expect(screen.getByText("Newer.")).toBeTruthy();
+});

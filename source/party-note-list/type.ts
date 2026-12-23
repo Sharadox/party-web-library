@@ -12,4 +12,6 @@ export interface PartyNoteListProperties {
   onDelete: (noteId: string) => Promise<ScreenAnswer>;
   /** The time zone dates are shown in (the company's, `Europe/Lisbon`); the reader's by default. */
   timeZone?: string;
+  /** Draws the card without its own title, for a page whose section heading already says it. */
+  hideTitle?: boolean;
 }

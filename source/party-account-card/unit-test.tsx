@@ -49,3 +49,9 @@ test("the badge sits in a row of its own, as wide as its words, never stretched 
   await act(async () => render(card({})));
   expect(screen.getByText("Linked").closest(".state")).toBeTruthy();
 });
+
+test("hideTitle: a page whose section is already headed Account draws the card without its own title", async () => {
+  await act(async () => render(card({ hideTitle: true })));
+  expect(screen.queryByRole("heading", { name: "Account" })).toBeNull();
+  expect(screen.getByText("Linked")).toBeTruthy();
+});
