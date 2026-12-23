@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.3.8
+
+A refused Add or Edit shows on the field it is about (a tax number another party has on Tax Number, an invalid email on Emails) and as a notification.
+
 ## 0.3.7
 
 Add Note keeps its form open while the server answers: a refused note stays as typed, the refusal on the field, instead of closing and losing it.

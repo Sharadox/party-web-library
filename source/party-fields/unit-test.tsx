@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { PartyFields } from "@sharadox/party-web-library/party-fields";
+import { PartyFields, partyRefusalField } from "@sharadox/party-web-library/party-fields";
 import { readPartyForm } from "@sharadox/party-web-library/party-form-read";
 import type { Party } from "@sharadox/party-web-library/party/type";
 
@@ -70,4 +70,23 @@ test("an edited party's fields hold its values, in Portuguese", () => {
     ],
     language: "en",
   });
+});
+
+test("a refusal shows on the field it is about, and on none when it is about none", () => {
+  expect(partyRefusalField("tax-number-taken")).toBe("tax-number");
+  expect(partyRefusalField("address-invalid")).toBe("line-1");
+  expect(partyRefusalField("party-in-use")).toBeNull();
+  const { rerender } = render(
+    <form>
+      <PartyFields locale="pt" refusal={{ reason: "telephone-invalid" }} />
+    </form>,
+  );
+  const telephones = screen.getByRole("textbox", { name: "Telefones" });
+  expect(telephones.getAttribute("aria-invalid")).toBe("true");
+  rerender(
+    <form>
+      <PartyFields locale="pt" refusal={{ reason: "party-in-use" }} />
+    </form>,
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -62,7 +62,13 @@ test("the details read-only; Edit, Save shows the change at once; a refusal brin
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Emails" }), { target: { value: "bad" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
-  expect(screen.getByRole("alert").textContent).toBe("One of the emails isn't an email.");
+  // On the Emails field, under the form, and as a notification.
+  expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+    "One of the emails isn't an email.",
+    "One of the emails isn't an email.",
+    "One of the emails isn't an email.",
+  ]);
+  expect(screen.getByRole("textbox", { name: "Emails" }).getAttribute("aria-invalid")).toBe("true");
 });
 
 test("a change without a tax number or a language shows them as none", async () => {
@@ -72,4 +78,24 @@ test("a change without a tax number or a language shows them as none", async () 
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expect(screen.getAllByText("None").length).toBeGreaterThan(1);
+});
+
+test("an edit refused for one field shows on that field and as a notification", async () => {
+  const onSave = vi.fn(async (): Promise<ScreenAnswer> => ({ reason: "tax-number-taken" }));
+  await act(async () => render(card({ onSave })));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Tax Number" }), { target: { value: "501964843" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  const taxNumber = screen.getByRole("textbox", { name: "Tax Number" }) as HTMLInputElement;
+  expect(taxNumber.value).toBe("501964843");
+  expect(taxNumber.getAttribute("aria-invalid")).toBe("true");
+  const form = taxNumber.closest("form")!;
+  const notifications = screen.getAllByRole("alert").filter((alert) => !form.contains(alert));
+  expect(notifications.map((alert) => alert.textContent)).toEqual(["Another party has that tax number."]);
+  // Saved once changed: the field is no longer marked.
+  onSave.mockImplementation(async () => null);
+  fireEvent.change(taxNumber, { target: { value: "" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.getByRole("textbox", { name: "Tax Number" }).getAttribute("aria-invalid")).toBeNull();
 });

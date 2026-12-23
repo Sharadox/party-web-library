@@ -4,16 +4,38 @@ import { Select } from "@sharadox/interface-web-library/select";
 import { TextArea } from "@sharadox/interface-web-library/text-area";
 import { TextField } from "@sharadox/interface-web-library/text-field";
 import { PARTY_NAME_MAXIMUM_LENGTH, PARTY_ROLES } from "@sharadox/party-web-library/party";
-import { PARTY_WORDS, say } from "@sharadox/party-web-library/party-words";
+import { explainPartyRefusal, PARTY_WORDS, say } from "@sharadox/party-web-library/party-words";
 import styles from "./index.module.scss";
-import type { PartyFieldsProperties } from "@sharadox/party-web-library/party-fields/type";
+import type { PartyField, PartyFieldsProperties } from "@sharadox/party-web-library/party-fields/type";
 import type { PartyKind } from "@sharadox/party-web-library/party/type";
+
+/** The field each refusal is about: the server's answer shows on it. */
+const REFUSAL_FIELD: Record<string, PartyField> = {
+  "name-invalid": "name",
+  "email-invalid": "emails",
+  "telephone-invalid": "telephones",
+  "tax-number-invalid": "tax-number",
+  "tax-number-taken": "tax-number",
+  "address-invalid": "line-1",
+};
+
+/**
+ * The field of `PartyFields` a party's refusal is about (`tax-number-taken` → `tax-number`), or null when it is about
+ * none.
+ *
+ * @example
+ * partyRefusalField("email-invalid"); // "emails"
+ */
+export function partyRefusalField(reason: string): PartyField | null {
+  return REFUSAL_FIELD[reason] ?? null;
+}
 
 /**
  * A party's fields, named for `readPartyForm` and `readPartyUpdate`: Name, Kind, Roles, Emails and Telephones (one per
  * line, the first email the main one), Tax Number and its country, one Address (an edited party's first) with its
  * billing mark, and Language. Filled from `party` when editing one. A new party's Kind starts as `defaultKind`
- * (Person by default), or as none to choose (`null`), with `kindError` under it when it is missing.
+ * (Person by default), or as none to choose (`null`), with `kindError` under it when it is missing. A `refusal` (the
+ * server's answer to the last save) shows on the field it is about.
  *
  * @example
  * <form onSubmit={…}><PartyFields locale="en" defaultRoles={["client"]} defaultCountryCode="PT" /></form>
@@ -24,6 +46,7 @@ export function PartyFields({
   defaultRoles = [],
   defaultKind = "person",
   kindError,
+  refusal = null,
   onKindChange,
   defaultCountryCode = "PT",
   languages = ["pt", "en"],
@@ -31,12 +54,16 @@ export function PartyFields({
   const words = PARTY_WORDS.field;
   const address = party?.addresses[0];
   const roles = party?.roles ?? defaultRoles;
+  /** The refusal's words on the field it is about. */
+  const errorOn = (field: PartyField) =>
+    refusal && partyRefusalField(refusal.reason) === field ? { error: explainPartyRefusal(refusal, locale) } : {};
   return (
     <div className={styles.fields}>
       <TextField
         className={styles.wide}
         label={say(words.name, locale)}
         name="name"
+        {...errorOn("name")}
         defaultValue={party?.name}
         maxLength={PARTY_NAME_MAXIMUM_LENGTH}
         autoComplete="off"
@@ -81,6 +108,7 @@ export function PartyFields({
       <TextArea
         label={say(words.emails, locale)}
         name="emails"
+        {...errorOn("emails")}
         hint={say(words.emailsHint, locale)}
         defaultValue={party?.emails.join("\n")}
         rows={2}
@@ -88,6 +116,7 @@ export function PartyFields({
       <TextArea
         label={say(words.telephones, locale)}
         name="telephones"
+        {...errorOn("telephones")}
         hint={say(words.telephonesHint, locale)}
         defaultValue={party?.telephones.join("\n")}
         rows={2}
@@ -95,6 +124,7 @@ export function PartyFields({
       <TextField
         label={say(words.taxNumber, locale)}
         name="tax-number"
+        {...errorOn("tax-number")}
         defaultValue={party?.taxNumber?.value}
         autoComplete="off"
       />
@@ -110,6 +140,7 @@ export function PartyFields({
           className={styles.wide}
           label={say(words.line1, locale)}
           name="line-1"
+          {...errorOn("line-1")}
           defaultValue={address?.line1}
           autoComplete="off"
         />
