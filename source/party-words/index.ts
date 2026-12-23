@@ -41,6 +41,11 @@ export const PARTY_WORDS = {
   field: {
     name: { en: "Name", pt: "Nome" },
     kind: { en: "Kind", pt: "Tipo" },
+    kindChoose: { en: "Choose a Kind", pt: "Escolha um Tipo" },
+    kindMissing: {
+      en: "Choose whether it is a person or a company.",
+      pt: "Escolha se é uma pessoa ou uma empresa.",
+    },
     roles: { en: "Roles", pt: "Funções" },
     email: { en: "Email", pt: "Email" },
     emails: { en: "Emails", pt: "Emails" },

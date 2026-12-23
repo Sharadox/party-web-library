@@ -11,7 +11,8 @@ import type { PartyFormProperties } from "@sharadox/party-web-library/party-form
 
 /**
  * The form that adds a party (a client before any Account, a supplier, a referrer): `PartyFields` and Create, with a
- * spinner on Create while it saves, and a notification of the result; the form empties once the party is made.
+ * spinner on Create while it saves, and a notification of the result; the form empties once the party is made. With
+ * `defaultKind={null}` the Kind must be chosen: Create without one says so under it and sends nothing.
  *
  * @example
  * <PartyForm locale="en" defaultRoles={["client"]} onCreate={createClient} />
@@ -20,6 +21,8 @@ export function PartyForm({ onCreate, title, ...fields }: PartyFormProperties) {
   const { locale } = fields;
   const form = useRef<HTMLFormElement>(null);
   const [pending, setPending] = useState(false);
+  // Create pressed with no Kind chosen: said under the Kind until one is.
+  const [kindMissing, setKindMissing] = useState(false);
   const words = useMemo(
     () => ({
       done: say(PARTY_WORDS.party.created, locale),
@@ -36,13 +39,22 @@ export function PartyForm({ onCreate, title, ...fields }: PartyFormProperties) {
         className={styles.form}
         onSubmit={async (event) => {
           event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          if (!data.get("kind")) {
+            setKindMissing(true);
+            return;
+          }
           setPending(true);
-          const made = await run(() => onCreate(readPartyForm(new FormData(event.currentTarget))));
+          const made = await run(() => onCreate(readPartyForm(data)));
           setPending(false);
           if (made) form.current!.reset();
         }}
       >
-        <PartyFields {...fields} />
+        <PartyFields
+          {...fields}
+          onKindChange={() => setKindMissing(false)}
+          {...(kindMissing ? { kindError: say(PARTY_WORDS.field.kindMissing, locale) } : {})}
+        />
         <div className={styles.actions}>
           <Button type="submit" look="primary" pending={pending} pendingLabel={say(PARTY_WORDS.common.saving, locale)}>
             {say(PARTY_WORDS.party.create, locale)}
