@@ -11,6 +11,7 @@ import { explainPartyRefusal, PARTY_WORDS, say } from "@sharadox/party-web-libra
 import styles from "./index.module.scss";
 import type { PartyNoteListProperties } from "@sharadox/party-web-library/party-note-list/type";
 import type { PartyNote } from "@sharadox/party-web-library/party/type";
+import type { ScreenAnswer } from "@sharadox/interface-web-library/screen-action/type";
 
 type Shown = Omit<PartyNoteListProperties, "notes"> & { notes: PartyNote[] | undefined };
 
@@ -30,13 +31,20 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
   const run = useScreenAction(words);
   const list = useOptimisticList(notes ?? [], identify);
   const [adding, setAdding] = useState(false);
+  // The server answering Save, and its refusal's words on the field, everything typed kept.
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const open = (shown: boolean) => {
+    setError(null);
+    setAdding(shown);
+  };
   const date = new Intl.DateTimeFormat(locale === "pt" ? "pt-PT" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
     ...(timeZone ? { timeZone } : {}),
   });
   const add = (
-    <Button look="secondary" icon="plus" disabled={notes === undefined || adding} onClick={() => setAdding(true)}>
+    <Button look="secondary" icon="plus" disabled={notes === undefined || adding} onClick={() => open(true)}>
       {say(PARTY_WORDS.note.add, locale)}
     </Button>
   );
@@ -48,9 +56,17 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
           onSubmit={async (event) => {
             event.preventDefault();
             const text = String(new FormData(event.currentTarget).get("text")).trim();
-            setAdding(false);
             const note = { id: "", text, createdAt: new Date(), createdBy: null };
-            await list.add(note, () => run(() => onAdd(text), say(PARTY_WORDS.common.added, locale)));
+            // Shown at once, the form open and waiting: done, it closes; refused, it stays as typed.
+            let answer = null as ScreenAnswer;
+            setError(null);
+            setSaving(true);
+            const done = await list.add(note, () =>
+              run(async () => (answer = await onAdd(text)), say(PARTY_WORDS.common.added, locale)),
+            );
+            setSaving(false);
+            if (done) setAdding(false);
+            else setError(answer && explainPartyRefusal(answer, locale));
           }}
         >
           <TextArea
@@ -60,12 +76,14 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
             required
             autoFocus
             rows={3}
+            disabled={saving}
+            error={error}
           />
           <div className={styles.buttons}>
-            <Button type="button" look="plain" onClick={() => setAdding(false)}>
+            <Button type="button" look="plain" onClick={() => open(false)}>
               {say(PARTY_WORDS.common.cancel, locale)}
             </Button>
-            <Button type="submit" look="primary">
+            <Button type="submit" look="primary" pending={saving} pendingLabel={say(PARTY_WORDS.common.saving, locale)}>
               {say(PARTY_WORDS.common.save, locale)}
             </Button>
           </div>
