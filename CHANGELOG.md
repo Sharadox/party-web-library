@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.3.9
+
+A party's refused edit shows once, on its field (or under the form) and as one notification; a note with the same words as one listed still reaches the server.
+
 ## 0.3.8
 
 A refused Add or Edit shows on the field it is about (a tax number another party has on Tax Number, an invalid email on Emails) and as a notification.

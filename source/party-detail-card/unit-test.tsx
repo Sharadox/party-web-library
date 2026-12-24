@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { PartyDetailCard } from "@sharadox/party-web-library/party-detail-card";
@@ -62,9 +62,8 @@ test("the details read-only; Edit, Save shows the change at once; a refusal brin
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Emails" }), { target: { value: "bad" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
-  // On the Emails field, under the form, and as a notification.
+  // On the Emails field and as a notification, never also under the form.
   expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
-    "One of the emails isn't an email.",
     "One of the emails isn't an email.",
     "One of the emails isn't an email.",
   ]);
@@ -90,6 +89,8 @@ test("an edit refused for one field shows on that field and as a notification", 
   expect(taxNumber.value).toBe("501964843");
   expect(taxNumber.getAttribute("aria-invalid")).toBe("true");
   const form = taxNumber.closest("form")!;
+  // Once on its field, never again under the form.
+  expect(within(form).getAllByText("Another party has that tax number.")).toHaveLength(1);
   const notifications = screen.getAllByRole("alert").filter((alert) => !form.contains(alert));
   expect(notifications.map((alert) => alert.textContent)).toEqual(["Another party has that tax number."]);
   // Saved once changed: the field is no longer marked.

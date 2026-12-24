@@ -97,3 +97,19 @@ test("a note that failed to reach the server keeps the form open as typed, with 
   expect(note.value).toBe("Call back.");
   expect(note.getAttribute("aria-invalid")).toBeNull();
 });
+
+test("a note with the same words as one listed still reaches the server, and both show once it has it", async () => {
+  const onAdd = vi.fn(async () => null);
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { rerender } = await act(async () => render(list({ onAdd })));
+  fireEvent.click(screen.getByRole("button", { name: "Add Note" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Older." } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  expect(onAdd).toHaveBeenCalledWith("Older.");
+  expect(screen.getByText("Added.")).toBeTruthy();
+  const again: PartyNote = { id: "n3", text: "Older.", createdAt: new Date("2026-12-03T10:00:00Z"), createdBy: "a" };
+  await act(async () => rerender(list({ onAdd, notes: Promise.resolve([...NOTES, again]) })));
+  expect(screen.getAllByText("Older.")).toHaveLength(2);
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
+});
