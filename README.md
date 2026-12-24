@@ -179,11 +179,13 @@ Client components; every word in English and Portuguese (`locale`); server actio
   the field it is about (a tax number another party has, on Tax Number), everything typed kept.
 - **`party-fields`** `PartyFields({ …, defaultKind?, kindError?, refusal?, onKindChange? })` (a `refusal` shows on the field it is about), `partyRefusalField(reason)` (`tax-number-taken` → `tax-number`, `email-invalid` → `emails`, `telephone-invalid` → `telephones`, `name-invalid` → `name`, `address-invalid` → `line-1`; null for none), and **`party-form-read`** `readPartyForm(form)`, `readPartyUpdate(form, party)`.
 - **`party-detail-card`** `PartyDetailCard({ locale, party, onSave, … })`: read-only with Edit, Save and Cancel; a
-  refusal shows as a notification, under the form and on the field it is about.
+  refusal shows as a notification and once in the form: on the field it is about, or under the form when it is about
+  none.
 - **`party-detail-view`** `PartyDetailView({ locale, values })`.
 - **`party-account-card`** `PartyAccountCard({ locale, party, onUnlink?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Account).
 - **`party-note-list`** `PartyNoteList({ locale, notes, onAdd, onDelete, timeZone?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Notes). A new note shows at once while its form
   stays open, Save showing its loader: done, the form closes; refused, it stays as typed with the refusal on the field.
+  A note with the same words as one listed still goes to the server, and both show once it has it.
 - **`party-words`** `PARTY_WORDS`, `say(text, locale)`, `explainPartyRefusal(refusal, locale)`.
 
 ## License

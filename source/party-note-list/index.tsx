@@ -16,6 +16,10 @@ import type { ScreenAnswer } from "@sharadox/interface-web-library/screen-action
 type Shown = Omit<PartyNoteListProperties, "notes"> & { notes: PartyNote[] | undefined };
 
 /** A note is known by its words (a new one has no id until the page reads it again). */
+/**
+ * How a note is matched in the list: by its words, which the note shown at once and the server's row share (two notes
+ * may have the same words: each still shows, under its own id).
+ */
 const identify = (note: PartyNote) => note.text;
 
 /** The card, with its notes or (on their way) a skeleton, Add Note first. */
@@ -99,7 +103,7 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
             .sort((first, second) => second.item.createdAt.getTime() - first.item.createdAt.getTime())
             .map(({ item, pending }) => (
               <li
-                key={identify(item)}
+                key={item.id || identify(item)}
                 className={pending ? `${styles.note} ${styles.pending}` : styles.note}
                 aria-busy={pending || undefined}
               >
