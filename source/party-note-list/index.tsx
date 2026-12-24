@@ -41,11 +41,15 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
   const run = useScreenAction(words);
   const listed = notes ?? [];
   const list = useOptimisticList(listed, identify);
-  // An added note shows until the page's own list has it: until more of its notes have its words than before.
+  // An added note shows until the page's own list has it: until more of its notes have its words than before. Once
+  // there, it is gone for good: a later list with fewer of those words (one of them deleted) never brings it back.
   const [listedBefore] = useState(() => new WeakMap<PartyNote, number>());
-  const shown = list.items.filter(
-    ({ item }) => item.id !== "" || countWords(listed, item.text) <= listedBefore.get(item)!,
-  );
+  const [arrived] = useState(() => new WeakSet<PartyNote>());
+  const shown = list.items.filter(({ item }) => {
+    if (item.id !== "") return true;
+    if (!arrived.has(item) && countWords(listed, item.text) > listedBefore.get(item)!) arrived.add(item);
+    return !arrived.has(item);
+  });
   const [adding, setAdding] = useState(false);
   // The server answering Save, and its refusal's words on the field, everything typed kept.
   const [saving, setSaving] = useState(false);
