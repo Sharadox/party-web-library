@@ -113,3 +113,21 @@ test("a note with the same words as one listed still reaches the server, and bot
   expect(errors).not.toHaveBeenCalled();
   errors.mockRestore();
 });
+
+test("deleting one of two notes with the same words marks and deletes only that one, as notes are known by their id", async () => {
+  let finish: (answer: null) => void = () => {};
+  const onDelete = vi.fn(() => new Promise<null>((resolve) => (finish = resolve)));
+  const same: PartyNote[] = [
+    { id: "s1", text: "Same words.", createdAt: new Date("2026-12-01T10:00:00Z"), createdBy: null },
+    { id: "s2", text: "Same words.", createdAt: new Date("2026-12-02T10:00:00Z"), createdBy: null },
+  ];
+  await act(async () => render(list({ onDelete, notes: Promise.resolve(same) })));
+  await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!));
+  expect(onDelete).toHaveBeenCalledWith("s2");
+  // While the server answers, only the one pressed is marked as busy.
+  expect(screen.getAllByRole("listitem").map((item) => item.getAttribute("aria-busy"))).toEqual(["true", null]);
+  await act(async () => finish(null));
+  // Deleted, only that one goes: the other stays, still deletable.
+  expect(screen.getAllByText("Same words.")).toHaveLength(1);
+  expect((screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(false);
+});

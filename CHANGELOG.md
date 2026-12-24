@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.3.10
+
+Notes are known by their id, never by their words: deleting one of two notes with the same words deletes only that one. On a phone a note's Delete goes under its words instead of being cut off.
+
 ## 0.3.9
 
 A party's refused edit shows once, on its field (or under the form) and as one notification; a note with the same words as one listed still reaches the server.
