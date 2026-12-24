@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.3.11
+
+Party notes: a note added and then listed never comes back after one of two notes with the same words is deleted; interface-web-library 0.5.9 (notifications above dialogs).
+
 ## 0.3.10
 
 Notes are known by their id, never by their words: deleting one of two notes with the same words deletes only that one. On a phone a note's Delete goes under its words instead of being cut off.

@@ -131,3 +131,37 @@ test("deleting one of two notes with the same words marks and deletes only that 
   expect(screen.getAllByText("Same words.")).toHaveLength(1);
   expect((screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(false);
 });
+
+test("two notes added with the same words, then one deleted: once the page's list comes back with one, one shows", async () => {
+  const onAdd = vi.fn(async () => null);
+  const onDelete = vi.fn(async () => null);
+  const { rerender } = await act(async () => render(list({ onAdd, onDelete, notes: Promise.resolve([]) })));
+  const addNote = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Add Note" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Same words." } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  };
+  const first: PartyNote = {
+    id: "s1",
+    text: "Same words.",
+    createdAt: new Date("2026-12-01T10:00:00Z"),
+    createdBy: null,
+  };
+  const second: PartyNote = {
+    id: "s2",
+    text: "Same words.",
+    createdAt: new Date("2026-12-02T10:00:00Z"),
+    createdBy: null,
+  };
+  await addNote();
+  await act(async () => rerender(list({ onAdd, onDelete, notes: Promise.resolve([first]) })));
+  await addNote();
+  await act(async () => rerender(list({ onAdd, onDelete, notes: Promise.resolve([first, second]) })));
+  expect(screen.getAllByText("Same words.")).toHaveLength(2);
+  await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!));
+  expect(onDelete).toHaveBeenCalledWith("s2");
+  expect(screen.getAllByText("Same words.")).toHaveLength(1);
+  // The page's list read again after Delete: still one, the added note never coming back.
+  await act(async () => rerender(list({ onAdd, onDelete, notes: Promise.resolve([first]) })));
+  expect(screen.getAllByText("Same words.")).toHaveLength(1);
+});
