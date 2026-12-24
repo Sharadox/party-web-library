@@ -15,12 +15,18 @@ import type { ScreenAnswer } from "@sharadox/interface-web-library/screen-action
 
 type Shown = Omit<PartyNoteListProperties, "notes"> & { notes: PartyNote[] | undefined };
 
-/** A note is known by its words (a new one has no id until the page reads it again). */
 /**
- * How a note is matched in the list: by its words, which the note shown at once and the server's row share (two notes
- * may have the same words: each still shows, under its own id).
+ * The key each note shown at once (Add Note, before the page reads it again with its id) is known by, a new one for
+ * each, so two notes with the same words stay two.
  */
-const identify = (note: PartyNote) => note.text;
+const unsaved = new WeakMap<PartyNote, string>();
+let unsavedCount = 0;
+
+/** How a note is matched in the list: by its id, never by its words (two notes may have the same words). */
+const identify = (note: PartyNote) => note.id || unsaved.get(note)!;
+
+/** How many of the notes have these words. */
+const countWords = (notes: readonly PartyNote[], text: string) => notes.filter((note) => note.text === text).length;
 
 /** The card, with its notes or (on their way) a skeleton, Add Note first. */
 function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown) {
@@ -33,7 +39,13 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
     [locale],
   );
   const run = useScreenAction(words);
-  const list = useOptimisticList(notes ?? [], identify);
+  const listed = notes ?? [];
+  const list = useOptimisticList(listed, identify);
+  // An added note shows until the page's own list has it: until more of its notes have its words than before.
+  const [listedBefore] = useState(() => new WeakMap<PartyNote, number>());
+  const shown = list.items.filter(
+    ({ item }) => item.id !== "" || countWords(listed, item.text) <= listedBefore.get(item)!,
+  );
   const [adding, setAdding] = useState(false);
   // The server answering Save, and its refusal's words on the field, everything typed kept.
   const [saving, setSaving] = useState(false);
@@ -60,7 +72,9 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
           onSubmit={async (event) => {
             event.preventDefault();
             const text = String(new FormData(event.currentTarget).get("text")).trim();
-            const note = { id: "", text, createdAt: new Date(), createdBy: null };
+            const note: PartyNote = { id: "", text, createdAt: new Date(), createdBy: null };
+            unsaved.set(note, `unsaved-${(unsavedCount += 1)}`);
+            listedBefore.set(note, countWords(listed, text));
             // Shown at once, the form open and waiting: done, it closes; refused, it stays as typed.
             let answer = null as ScreenAnswer;
             setError(null);
@@ -95,15 +109,15 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
       )}
       {notes === undefined ? (
         <SkeletonValue width="30ch" label={say(PARTY_WORDS.common.loading, locale)} />
-      ) : list.items.length === 0 ? (
+      ) : shown.length === 0 ? (
         <p className={styles.empty}>{say(PARTY_WORDS.note.noNotes, locale)}</p>
       ) : (
         <ul className={styles.list}>
-          {[...list.items]
+          {[...shown]
             .sort((first, second) => second.item.createdAt.getTime() - first.item.createdAt.getTime())
             .map(({ item, pending }) => (
               <li
-                key={item.id || identify(item)}
+                key={identify(item)}
                 className={pending ? `${styles.note} ${styles.pending}` : styles.note}
                 aria-busy={pending || undefined}
               >
@@ -111,18 +125,18 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
                   <p>{item.text}</p>
                   <time dateTime={item.createdAt.toISOString()}>{date.format(item.createdAt)}</time>
                 </div>
-                <Button
-                  look="plain"
-                  icon="trash"
-                  disabled={pending || item.id === ""}
-                  onClick={() =>
-                    list.remove(identify(item), () =>
-                      run(() => onDelete(item.id), say(PARTY_WORDS.common.deleted, locale)),
-                    )
-                  }
-                >
-                  {say(PARTY_WORDS.common.delete, locale)}
-                </Button>
+                <div className={styles.delete}>
+                  <Button
+                    look="plain"
+                    icon="trash"
+                    disabled={pending || item.id === ""}
+                    onClick={() =>
+                      list.remove(item.id, () => run(() => onDelete(item.id), say(PARTY_WORDS.common.deleted, locale)))
+                    }
+                  >
+                    {say(PARTY_WORDS.common.delete, locale)}
+                  </Button>
+                </div>
               </li>
             ))}
         </ul>

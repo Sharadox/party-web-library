@@ -23,17 +23,21 @@
   padding: 0;
   list-style: none;
 }
+/* A note's words and its Delete: side by side, Delete centered on the note's height; on a card too narrow for both,
+   Delete goes under the words, at their end, never squeezed or cut. */
 .note {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 16px;
   padding-top: 12px;
   border-top: 1px solid $line;
   text-align: start;
 }
 .text {
   display: flex;
+  flex: 1 1 180px;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
@@ -48,6 +52,13 @@
     color: $soft;
     font-size: 13px;
   }
+}
+.delete {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 .pending {
   opacity: 0.6;
