@@ -4,7 +4,11 @@ What changed in each version of `@sharadox/party-web-library`, newest first.
 
 ## 0.4.0
 
-A party's Notes keep Add Note on the heading's line (interface Card actionPlace head), never beside a note's Delete. interface-web-library 0.6.0.
+A party's Notes keep Add Note on the heading's line (interface Card actionPlace head), never beside a note's Delete. interface-web-library 0.6.0. Then development's 0.3.14 (below) folded in.
+
+## 0.3.14
+
+interface-web-library 0.5.12: a card's actions on one row, open lists never painted over.
 
 ## 0.3.13
 
