@@ -6,6 +6,10 @@ What changed in each version of `@sharadox/party-web-library`, newest first.
 
 With `hideTitle`, Add Note goes to the page section's heading row (interface SectionAction). A party's Notes keep Add Note on the heading's line (interface Card actionPlace head), never beside a note's Delete. interface-web-library 0.6.0. Then development's 0.3.14 (below) folded in.
 
+## 0.3.15
+
+interface-web-library 0.5.13: on a phone a card's buttons share the row even when drawn wide.
+
 ## 0.3.14
 
 interface-web-library 0.5.12: a card's actions on one row, open lists never painted over.
