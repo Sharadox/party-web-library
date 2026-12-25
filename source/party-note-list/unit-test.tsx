@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { Section } from "@sharadox/interface-web-library/section";
 import { ToastProvider } from "@sharadox/interface-web-library/toast";
 import { PartyNoteList } from "@sharadox/party-web-library/party-note-list";
 import type { PartyNoteListProperties } from "@sharadox/party-web-library/party-note-list/type";
@@ -47,6 +48,18 @@ test("while on their way, the card, a disabled Add Note and a skeleton", () => {
 test("Add Note sits on the heading's line, never beside the notes' own Delete", () => {
   render(list({}));
   expect(document.querySelector("[data-action-place]")!.getAttribute("data-action-place")).toBe("head");
+});
+
+test("hideTitle: under a page section that names it, Add Note goes to that section's heading row", async () => {
+  await act(async () =>
+    render(
+      <Section title="Notes" description="What the office knows.">
+        {list({ hideTitle: true })}
+      </Section>,
+    ),
+  );
+  const head = screen.getByRole("heading", { name: "Notes" }).closest("header")!;
+  expect(head.contains(screen.getByRole("button", { name: "Add Note" }))).toBe(true);
 });
 
 test("shows the notes newest first, each with its time", async () => {

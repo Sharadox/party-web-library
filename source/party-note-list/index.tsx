@@ -2,6 +2,7 @@
 import { Suspense, use, useMemo, useState } from "react";
 import { Button } from "@sharadox/interface-web-library/button";
 import { Card } from "@sharadox/interface-web-library/card";
+import { SectionAction } from "@sharadox/interface-web-library/section";
 import { SkeletonValue } from "@sharadox/interface-web-library/skeleton-value";
 import { TextArea } from "@sharadox/interface-web-library/text-area";
 import { useOptimisticList } from "@sharadox/interface-web-library/optimistic-list";
@@ -72,9 +73,9 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
     <Card
       title={hideTitle ? undefined : say(PARTY_WORDS.field.notes, locale)}
       description={hideTitle ? undefined : say(PARTY_WORDS.note.notesText, locale)}
-      action={add}
-      actionPlace="head"
+      {...(hideTitle ? {} : { action: add, actionPlace: "head" as const })}
     >
+      {hideTitle && <SectionAction>{add}</SectionAction>}
       {adding && (
         <form
           className={styles.form}
