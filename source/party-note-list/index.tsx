@@ -73,6 +73,7 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
       title={hideTitle ? undefined : say(PARTY_WORDS.field.notes, locale)}
       description={hideTitle ? undefined : say(PARTY_WORDS.note.notesText, locale)}
       action={add}
+      actionPlace="head"
     >
       {adding && (
         <form

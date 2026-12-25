@@ -7,6 +7,17 @@ import type { PartyNoteListProperties } from "@sharadox/party-web-library/party-
 import type { PartyNote } from "@sharadox/party-web-library/party/type";
 
 afterEach(cleanup);
+// The card tells where its action sits (the interface's classes are empty here).
+vi.mock("@sharadox/interface-web-library/card", async (original) => {
+  const { Card } = await original<typeof import("@sharadox/interface-web-library/card")>();
+  return {
+    Card: (properties: Parameters<typeof Card>[0]) => (
+      <div data-action-place={properties.actionPlace ?? "middle"}>
+        <Card {...properties} />
+      </div>
+    ),
+  };
+});
 
 const NOTES: PartyNote[] = [
   { id: "n1", text: "Older.", createdAt: new Date("2026-12-01T10:00:00Z"), createdBy: null },
@@ -31,6 +42,11 @@ test("while on their way, the card, a disabled Add Note and a skeleton", () => {
   expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
   expect((screen.getByRole("button", { name: "Add Note" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole("status", { name: "Loading…" })).toBeTruthy();
+});
+
+test("Add Note sits on the heading's line, never beside the notes' own Delete", () => {
+  render(list({}));
+  expect(document.querySelector("[data-action-place]")!.getAttribute("data-action-place")).toBe("head");
 });
 
 test("shows the notes newest first, each with its time", async () => {

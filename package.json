@@ -1,6 +1,6 @@
 {
   "name": "@sharadox/party-web-library",
-  "version": "0.3.13",
+  "version": "0.4.0",
   "description": "Parties for web applications: the people and companies a business deals with (clients, suppliers, referrers), and the link between a Party and an Account.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",
@@ -72,7 +72,7 @@
   },
   "dependencies": {
     "@sharadox/database-web-library": "0.8.1-development.60",
-    "@sharadox/interface-web-library": "0.5.11-development.80",
+    "@sharadox/interface-web-library": "0.6.0-platform-redesign.87",
     "kysely": "^0.28.21",
     "zod": "^4.6.7"
   },
@@ -108,5 +108,10 @@
     "type": "git",
     "url": "git+https://github.com/Sharadox/party-web-library.git"
   },
-  "homepage": "https://github.com/Sharadox/party-web-library#readme"
+  "homepage": "https://github.com/Sharadox/party-web-library#readme",
+  "pnpm": {
+    "overrides": {
+      "@sharadox/interface-web-library": "0.6.0-platform-redesign.87"
+    }
+  }
 }
