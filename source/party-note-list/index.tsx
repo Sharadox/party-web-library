@@ -69,7 +69,11 @@ function NoteView({ locale, notes, onAdd, onDelete, timeZone, hideTitle }: Shown
     </Button>
   );
   return (
-    <Card title={hideTitle ? undefined : say(PARTY_WORDS.field.notes, locale)} action={add}>
+    <Card
+      title={hideTitle ? undefined : say(PARTY_WORDS.field.notes, locale)}
+      description={hideTitle ? undefined : say(PARTY_WORDS.note.notesText, locale)}
+      action={add}
+    >
       {adding && (
         <form
           className={styles.form}

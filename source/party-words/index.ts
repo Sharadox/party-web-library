@@ -29,6 +29,10 @@ export const PARTY_WORDS = {
     parties: { en: "Parties", pt: "Entidades" },
     loadingParties: { en: "Loading Parties…", pt: "A carregar Entidades…" },
     add: { en: "Add Party", pt: "Adicionar Entidade" },
+    addText: {
+      en: "A person or a company you work with. Fill in what you know now; you can change it later.",
+      pt: "Uma pessoa ou uma empresa com quem trabalha. Preencha o que sabe agora; pode alterar mais tarde.",
+    },
     create: { en: "Create", pt: "Criar" },
     created: { en: "Created.", pt: "Criado." },
     details: { en: "Details", pt: "Detalhes" },
@@ -97,6 +101,10 @@ export const PARTY_WORDS = {
   },
   note: {
     add: { en: "Add Note", pt: "Adicionar Nota" },
+    notesText: {
+      en: "Short notes your team keeps about this person or company, such as how they like to be contacted.",
+      pt: "Notas curtas que a sua equipa guarda sobre esta pessoa ou empresa, como a forma como preferem ser contactados.",
+    },
     noNotes: { en: "No notes yet.", pt: "Ainda sem notas." },
   },
   refusal: {

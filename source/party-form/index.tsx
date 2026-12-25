@@ -37,7 +37,7 @@ export function PartyForm({ onCreate, title, ...fields }: PartyFormProperties) {
   );
   const run = useScreenAction(words);
   return (
-    <Card title={title ?? say(PARTY_WORDS.party.add, locale)}>
+    <Card title={title ?? say(PARTY_WORDS.party.add, locale)} description={say(PARTY_WORDS.party.addText, locale)}>
       <form
         ref={form}
         className={styles.form}

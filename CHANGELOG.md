@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.3.12
+
+Titled cards and sections say what they are, in plain words (English and Portuguese); interface 0.5.10.
+
 ## 0.3.11
 
 Party notes: a note added and then listed never comes back after one of two notes with the same words is deleted; interface-web-library 0.5.9 (notifications above dialogs).
