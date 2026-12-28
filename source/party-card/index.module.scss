@@ -1,0 +1,24 @@
+@use "style/party" as *;
+
+.party {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+}
+.name {
+  color: $text;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+  }
+}
+.email {
+  color: $soft;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
