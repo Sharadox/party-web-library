@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/party-web-library`, newest first.
 
+## 0.4.1
+
+Documentation from its JSDoc: documentation.json, llms.txt and a short README, written by documentation-generate; a shorter agent guide.
+
 ## 0.4.0
 
 With `hideTitle`, Add Note goes to the page section's heading row (interface SectionAction). A party's Notes keep Add Note on the heading's line (interface Card actionPlace head), never beside a note's Delete. interface-web-library 0.6.0. Then development's 0.3.14 (below) folded in.

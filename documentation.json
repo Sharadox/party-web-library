@@ -1,0 +1,2617 @@
+{
+  "name": "@sharadox/party-web-library",
+  "description": "Parties for web applications: the people and companies a business deals with (clients, suppliers, referrers), and the link between a Party and an Account.",
+  "homepage": "https://sharadox.com/en/documentation/party-web-library",
+  "install": "pnpm add @sharadox/party-web-library",
+  "guide": "Parties for web applications: the people and companies a business deals with (clients, suppliers, referrers), and the\nlink between a Party and an Account.\n\n- **One kind of party:** a person or a company, with one Name (as in the account system), any of the roles client,\n  supplier and referrer, a tax number, emails (the first the main one), telephones (E.164), addresses (one the billing\n  address), a language for its emails, staff's notes, and, for a company, its contact persons.\n- **Clients before Accounts:** a party exists long before its person ever signs in. When they do, with a verified email\n  the party has, `linkPartyOnSignIn` links them; the account system is injected (`readVerifiedEmails`), so this library\n  doesn't depend on it.\n- **The Database rules:** Postgres tables built with `@sharadox/database-web-library`'s helpers: UUIDv7 ids, the audit\n  columns on every table, one table per type (`party_person`, `party_company`: exactly one, checked at commit), presence\n  tables for optional values, triggers refusing impossible combinations.\n- **Agent-first:** every action is a declared operation (`createPartyOperations`) with zod schemas, for an\n  application's API, server actions, OpenAPI and `llms.txt`.\n- **Screens:** a party's card, a paged table, the form that adds one, its editable details, its Account link and its\n  notes, in English and Portuguese, made of `@sharadox/interface-web-library`'s pieces.\n\n## Configuration\n\nNothing to set. Where the tables go and what they reference is given to `migrateParty`:\n\n| Option         | Default                       | Meaning                                                       |\n| -------------- | ----------------------------- | ------------------------------------------------------------- |\n| `schema`       | `platform`                    | The schema of the tables (made when missing)                  |\n| `accountTable` | `account.account`             | The accounts' table, which `party_account` references         |\n| `actorTable`   | `account.application_account` | Whoever acts, which the audit columns `created_by`… reference |\n\nGive the same options every time: the migrations are checksummed. Who acts is the transaction setting\n`<schema>.actor` (`select set_config('platform.actor', $1, true)`), read by the audit trigger; unset means a system job.\nThe functions run with the schema first in the connection's search path (`createDatabase({ schema: \"platform\" })`).\n\n## Example\n\n```ts\nimport { migrateParty } from \"@sharadox/party-web-library/party-migrate\";\nimport { createParty } from \"@sharadox/party-web-library/party-create\";\nimport { linkPartyOnSignIn } from \"@sharadox/party-web-library/party-sign-in-link\";\n\nawait migrateParty(database); // a deploy step\n\nconst partyId = await createParty(\n  database,\n  { name: \"Ana Silva\", kind: \"person\", roles: [\"client\"], emails: [\"ana@example.com\"], telephones: [\"912 345 678\"] },\n  { callingCode: \"351\" },\n);\n\n// On a signed-in Account's requests, until it has its party:\nconst link = await linkPartyOnSignIn(database, {\n  accountId,\n  readVerifiedEmails: (id) => readVerifiedEmails(accountDatabase, id),\n});\nif (link.outcome === \"linked\") await sendYourWorkIsHere(accountId);\nif (link.outcome === \"ambiguous\") await askStaffToChoose(accountId, link.partyIds);\n```\n\n## Tables\n\nAll in the schema given (`platform`), each with `id` (UUIDv7) and `created_at`, `created_by`, `last_updated_at`,\n`last_updated_by`; foreign keys `ON DELETE CASCADE`.\n\n| Table                                              | Columns                                                        | Rule                                                                    |\n| -------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |\n| `party`                                            | `name` (trimmed, 1–200)                                        | Exactly one of `party_person`, `party_company`, checked at commit       |\n| `party_person`, `party_company`                    | `party_id` (unique)                                            | The type                                                                |\n| `party_client`, `party_supplier`, `party_referrer` | `party_id` (unique)                                            | The roles, any of them                                                  |\n| `party_tax_number`                                 | `party_id` (unique), `country_code`, `value`                   | Unique per country                                                      |\n| `party_email`                                      | `party_id`, `address` (lowercase)                              | Once per party; a party with emails has exactly one `party_email_main`  |\n| `party_email_main`                                 | `party_email_id` (unique), `party_id` (unique)                 | An email of the same party (composite key)                              |\n| `party_telephone`                                  | `party_id`, `value` (E.164)                                    | Once per party                                                          |\n| `address`, `address_line_2`                        | `line_1`, `postal_code`, `locality`, `country_code`; `value`   | Other libraries may point at an address; unused ones are swept          |\n| `party_address`                                    | `party_id`, `address_id` (unique)                              |                                                                         |\n| `party_billing_address`                            | `party_id` (unique), `address_id` (unique)                     | One of the party's own addresses (composite key)                        |\n| `party_note`                                       | `party_id`, `text` (1–10,000)                                  |                                                                         |\n| `party_language`                                   | `party_id` (unique), `language_identifier` (BCP 47, lowercase) | The emails' language until the party has an Account                     |\n| `party_account`                                    | `party_id` (unique), `account_id` (unique) → `accountTable`    | Deleting the Account deletes only the link                              |\n| `party_contact_person`                             | `company_party_id`, `person_party_id` (unique pair)            | A company to a person, checked at commit (a type switch can't break it) |\n\n## API\n\nEach export has its own entry point (`@sharadox/party-web-library/<name>`). Functions take a `Kysely<PartyDatabase>` and\nthrow `PartyRefusal` (with a `reason`) when they refuse; anything else thrown is a crash.\n\n### Database\n\n- **`party-migration`** `createPartyMigrations(options?)` → `Migration[]`; `PARTY_MIGRATION_TABLE`\n  (`party_migration`); `PARTY_TABLES` (every table it makes). Type `PartyMigrationOptions`.\n- **`party-migrate`** `migrateParty(database, options?)` → names applied: creates the schema when missing and applies\n  the migrations there, forward only, behind a lock, then puts the connection's search path back.\n- **`party-database`** (types) `PartyDatabase` and each table's row type.\n- **`test-party-database`** `createTestPartyDatabase()` → `{ database, close, createAccount, createActor, deleteAccount }`:\n  PGlite in memory with the tables in `platform` and stand-ins for `account.account` and\n  `account.application_account`, for tests.\n\n### Parties\n\n- **`party-create`** `createParty(database, input: PartyInput, options?)` → id. Refusals: `name-invalid`,\n  `email-invalid`, `telephone-invalid`, `tax-number-invalid`, `tax-number-taken`, `address-invalid`,\n  `billing-address-invalid`, `language-invalid`, `contact-person-invalid`.\n- **`party-read`** `readParty(database, partyId)` → `Party | null`.\n- **`party-list`** `listParties(database, { role?, search?, cursor?, limit? })` → `Page<PartySummary>`: alphabetical,\n  100 a page at most, `search` matching every word in the Name, an email or the tax number.\n- **`party-update`** `updateParty(database, update: PartyUpdate, options?)`: what is given replaces what was there (a\n  list as a whole, `null` removes); a changed address gets a new row. Refusals: `party-missing` and create's.\n- **`party-delete`** `deleteParty(database, partyId)`. Refusals: `party-missing`, `party-in-use` (another library's\n  row restricts it).\n- **`party-merge`** `mergeParties(database, { partyId, mergedPartyId })`: the duplicate's details, notes, Account link\n  and every other table's reference to it (any foreign key to `party`, in any schema) move to the kept party. Refusals:\n  `merge-same`, `party-missing`, `merge-conflict`.\n- **`party-note-add`** `addPartyNote(database, { partyId, text })` → id; **`party-note-delete`**\n  `deletePartyNote(database, { partyId, noteId })`. Refusals: `note-invalid`, `party-missing`, `note-missing`.\n- **`address-unused-delete`** `deleteUnusedAddresses(database)` → how many: the addresses nothing points at (a daily\n  job).\n- **`party-detail-write`** `writePartyDetails(transaction, partyId, details, options?)`: what create and update use.\n- **`party-summary-select`** `selectPartySummaries(database)`, `toPartySummary(row)`.\n- **`reference-list`** `listReferences(database, \"party\" | \"address\", excluded)` → the foreign keys other tables have\n  to it.\n\n### Accounts\n\n- **`party-sign-in-link`** `linkPartyOnSignIn(database, { accountId, readVerifiedEmails })` →\n  `{ outcome: \"already-linked\" | \"linked\", partyId } | { outcome: \"ambiguous\", partyIds } | { outcome: \"none\" }`:\n  links the one party without an Account that has one of the Account's verified emails.\n- **`party-link`** `linkParty(database, { partyId, accountId })` (staff). Refusals: `party-missing`, `party-linked`,\n  `account-taken`.\n- **`party-unlink`** `unlinkParty(database, partyId)`.\n- **`account-party-read`** `readAccountParty(database, accountId)` → party id or null: what a client's pages are\n  scoped to.\n\n### Values\n\n- **`party-name-normalize`** `normalizePartyName`, **`email-normalize`** `normalizeEmail`, **`telephone-normalize`**\n  `normalizeTelephone(value, { callingCode? })` (E.164; `00` → `+`), **`tax-number-normalize`** `normalizeTaxNumber`\n  (the Portuguese NIF's check digit), **`address-normalize`** `normalizeAddress` (a Portuguese postal code as\n  `0000-000`), **`language-normalize`** `normalizeLanguage`.\n- **`party`** `PARTY_KINDS`, `PARTY_ROLES`, `PARTY_NAME_MAXIMUM_LENGTH`, `PARTY_NOTE_MAXIMUM_LENGTH`; types `Party`,\n  `PartySummary`, `PartyInput`, `PartyUpdate`, `PartyAddress`, `PartyNote`, `TaxNumber`, `PartyKind`, `PartyRole`.\n- **`party-refusal`** `PartyRefusal`, `isPartyRefusal`; type `PartyRefusalReason`.\n\nDatabase errors are read with database-web-library's `database-error-code` and transactions run in its `transaction`.\n\n### Operations (agent-first)\n\n**`party-operation`** `createPartyOperations(options?)` → `{ \"party-list\", \"party-read\", \"party-create\",\n\"party-update\", \"party-delete\", \"party-link\", \"party-unlink\", \"party-merge\", \"party-note-add\", \"party-note-delete\" }`,\neach `{ name, way, description, input, output, run(database, input) }` (zod schemas). The application's registry\nserves each at `/api/<object>/<verb>`, checks the Action it chooses (a client's or a supplier's) in the operation's\n`way`, parses the input, and answers a `PartyRefusal` as `{ \"refused\": reason }`.\n\n```ts\nconst operations = createPartyOperations({ callingCode: \"351\" });\nconst create = operations[\"party-create\"];\nconst { partyId } = await create.run(database, create.input.parse(body));\n```\n\n### Screens\n\nClient components; every word in English and Portuguese (`locale`); server actions answer `ScreenAnswer` (null, or\n`{ reason }`). Each card shows at once and streams its data inside its own `Suspense`.\n\n- **`party-card`** `PartyCard({ locale, party?, href?, action? })`.\n- **`party-badges`** `PartyBadges({ locale, party })`: kind, roles, Account link.\n- **`party-table`** `PartyTable({ locale, parties, readPartyPage, partyHref, caption?, addAction? })`: a paged\n  `DataTable`, cards on a phone, an empty state with the Add action.\n- **`party-form`** `PartyForm({ locale, onCreate, title?, defaultRoles?, defaultKind?, defaultCountryCode?, languages? })`:\n  `defaultKind` starts the Kind (`person` unless told; `company` for a supplier), or `null` for none, which must then\n  be chosen (Create without one says so under the Kind and sends nothing). A refusal shows as a notification and on\n  the field it is about (a tax number another party has, on Tax Number), everything typed kept.\n- **`party-fields`** `PartyFields({ …, defaultKind?, kindError?, refusal?, onKindChange? })` (a `refusal` shows on the field it is about), `partyRefusalField(reason)` (`tax-number-taken` → `tax-number`, `email-invalid` → `emails`, `telephone-invalid` → `telephones`, `name-invalid` → `name`, `address-invalid` → `line-1`; null for none), and **`party-form-read`** `readPartyForm(form)`, `readPartyUpdate(form, party)`.\n- **`party-detail-card`** `PartyDetailCard({ locale, party, onSave, … })`: read-only with Edit, Save and Cancel; a\n  refusal shows as a notification and once in the form: on the field it is about, or under the form when it is about\n  none.\n- **`party-detail-view`** `PartyDetailView({ locale, values })`.\n- **`party-account-card`** `PartyAccountCard({ locale, party, onUnlink?, hideTitle? })` (`hideTitle`: no title of its own, under a section heading that says Account).\n- **`party-note-list`** `PartyNoteList({ locale, notes, onAdd, onDelete, timeZone?, hideTitle? })` (`hideTitle`: no title of its own, under a page section that says Notes, Add Note going to that section's heading row). A new note shows at once while its form\n  stays open, Save showing its loader: done, the form closes; refused, it stays as typed with the refusal on the field.\n  A note with the same words as one listed still goes to the server, and both show once it has it.\n- **`party-words`** `PARTY_WORDS`, `say(text, locale)`, `explainPartyRefusal(refusal, locale)`.",
+  "modules": [
+    {
+      "name": "account-party-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readAccountParty",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/account-party-read",
+          "signatures": [
+            "readAccountParty(database: Kysely<PartyDatabase>, accountId: string): Promise<string | null>"
+          ],
+          "summary": "The id of the party linked to an Account, or null: what a client's own pages are scoped to.",
+          "examples": ["const partyId = await readAccountParty(database, access.accountId);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "address-normalize",
+      "summary": "",
+      "exports": [
+        {
+          "name": "NormalizedAddress",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/address-normalize",
+          "signatures": ["type NormalizedAddress = Omit<PartyAddressInput, \"billing\"> & { billing: boolean }"],
+          "summary": "An address as stored: every part trimmed, the billing mark always there.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "normalizeAddress",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/address-normalize",
+          "signatures": ["normalizeAddress(properties: PartyAddressInput): NormalizedAddress"],
+          "summary": "An address as parties keep it: every part trimmed (runs of spaces joined), an empty second line left out, the\ncountry in capitals (ISO 3166-1 alpha-2), a Portuguese postal code as `0000-000`. Throws\n`PartyRefusal(\"address-invalid\")` otherwise.",
+          "examples": [
+            "normalizeAddress({ line1: \"Rua Principal 1\", postalCode: \"8135-000\", locality: \"Almancil\", countryCode: \"pt\" });"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "address-unused-delete",
+      "summary": "",
+      "exports": [
+        {
+          "name": "deleteUnusedAddresses",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/address-unused-delete",
+          "signatures": ["deleteUnusedAddresses(database: Kysely<PartyDatabase>): Promise<number>"],
+          "summary": "Deletes the addresses nothing points at any more (no party, and no other table of any library: a job, a warehouse,\nan appointment), left behind when a party's address changed or the party went. Returns how many went. For a daily\nmaintenance job.",
+          "examples": ["const deleted = await deleteUnusedAddresses(database);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "email-normalize",
+      "summary": "",
+      "exports": [
+        {
+          "name": "normalizeEmail",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/email-normalize",
+          "signatures": ["normalizeEmail(value: string): string"],
+          "summary": "An email as parties keep it: trimmed and in lowercase (so the account system's verified emails match it), at most\n254 characters. Throws `PartyRefusal(\"email-invalid\")` for anything that isn't an email.",
+          "examples": ["normalizeEmail(\" Ana@Example.com \"); // \"ana@example.com\""],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "language-normalize",
+      "summary": "",
+      "exports": [
+        {
+          "name": "normalizeLanguage",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/language-normalize",
+          "signatures": ["normalizeLanguage(value: string): string"],
+          "summary": "A language as parties keep it: a BCP 47 identifier in lowercase (`pt`, `en`, `pt-pt`). Throws\n`PartyRefusal(\"language-invalid\")` otherwise.",
+          "examples": ["normalizeLanguage(\"pt-PT\"); // \"pt-pt\""],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PARTY_KINDS",
+          "kind": "constant",
+          "import": "@sharadox/party-web-library/party",
+          "signatures": ["PARTY_KINDS: readonly PartyKind[]"],
+          "summary": "Every kind of Party.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PARTY_ROLES",
+          "kind": "constant",
+          "import": "@sharadox/party-web-library/party",
+          "signatures": ["PARTY_ROLES: readonly PartyRole[]"],
+          "summary": "Every role a Party may have, in the order screens show them.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PARTY_NAME_MAXIMUM_LENGTH",
+          "kind": "constant",
+          "import": "@sharadox/party-web-library/party",
+          "signatures": ["PARTY_NAME_MAXIMUM_LENGTH: 200"],
+          "summary": "The longest Name a Party may have.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PARTY_NOTE_MAXIMUM_LENGTH",
+          "kind": "constant",
+          "import": "@sharadox/party-web-library/party",
+          "signatures": ["PARTY_NOTE_MAXIMUM_LENGTH: 10000"],
+          "summary": "The longest note.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyKind",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["type PartyKind = \"person\" | \"company\""],
+          "summary": "What a Party is: one person, or one company.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyRole",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["type PartyRole = \"client\" | \"supplier\" | \"referrer\""],
+          "summary": "What a Party is to the company (any of them, or none yet).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TaxNumber",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface TaxNumber"],
+          "summary": "A tax number (the NIF in Portugal): its country (ISO 3166-1 alpha-2) and its value, without the country prefix.",
+          "examples": [],
+          "members": [
+            {
+              "name": "countryCode",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "AddressInput",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface AddressInput"],
+          "summary": "A postal address as typed: lines, postal code, locality and country (ISO 3166-1 alpha-2).",
+          "examples": [],
+          "members": [
+            {
+              "name": "line1",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "line2",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "postalCode",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "locality",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "countryCode",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyAddressInput",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface PartyAddressInput extends AddressInput"],
+          "summary": "One of a Party's addresses, given to `createParty` or `updateParty`; `billing` marks the one invoices carry.",
+          "examples": [],
+          "members": [
+            {
+              "name": "billing",
+              "type": "boolean",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyAddress",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface PartyAddress extends PartyAddressInput"],
+          "summary": "One of a Party's addresses as stored.",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "billing",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyInput",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface PartyInput"],
+          "summary": "A new Party. Lists are optional: the first email is the main one.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "kind",
+              "type": "PartyKind",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "roles",
+              "type": "PartyRole[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "taxNumber",
+              "type": "TaxNumber",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "emails",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "telephones",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "addresses",
+              "type": "PartyAddressInput[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "language",
+              "type": "string",
+              "optional": true,
+              "summary": "The language of its emails until it has an Account (a BCP 47 identifier in lowercase, `pt`, `en`).",
+              "default": ""
+            },
+            {
+              "name": "contactPersonIds",
+              "type": "string[]",
+              "optional": true,
+              "summary": "For a company: the people (person Parties) who speak for it.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyUpdate",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface PartyUpdate"],
+          "summary": "A change to a Party: what is given replaces what was there (a list as a whole, `null` removes a value).",
+          "examples": [],
+          "members": [
+            {
+              "name": "partyId",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "kind",
+              "type": "PartyKind",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "roles",
+              "type": "PartyRole[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "taxNumber",
+              "type": "TaxNumber | null",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "emails",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "telephones",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "addresses",
+              "type": "PartyAddressInput[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "language",
+              "type": "string | null",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "contactPersonIds",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartySummary",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface PartySummary"],
+          "summary": "A Party as lists show it.",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "kind",
+              "type": "PartyKind",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "roles",
+              "type": "PartyRole[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "email",
+              "type": "string | null",
+              "optional": false,
+              "summary": "The main email, if it has any.",
+              "default": ""
+            },
+            {
+              "name": "linked",
+              "type": "boolean",
+              "optional": false,
+              "summary": "Whether an Account is linked to it.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyNote",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface PartyNote"],
+          "summary": "A note staff wrote about a Party.",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "createdAt",
+              "type": "Date",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "createdBy",
+              "type": "string | null",
+              "optional": false,
+              "summary": "The Application Account that wrote it (null: a system job, or one that went).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "Party",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party/type",
+          "signatures": ["interface Party"],
+          "summary": "A Party with everything it holds.",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "kind",
+              "type": "PartyKind",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "roles",
+              "type": "PartyRole[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "taxNumber",
+              "type": "TaxNumber | null",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "emails",
+              "type": "string[]",
+              "optional": false,
+              "summary": "The main one first.",
+              "default": ""
+            },
+            {
+              "name": "telephones",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "addresses",
+              "type": "PartyAddress[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "language",
+              "type": "string | null",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "accountId",
+              "type": "string | null",
+              "optional": false,
+              "summary": "The Account linked to it.",
+              "default": ""
+            },
+            {
+              "name": "contactPersons",
+              "type": "PartySummary[]",
+              "optional": false,
+              "summary": "For a company, its people; for a person, nothing.",
+              "default": ""
+            },
+            {
+              "name": "companies",
+              "type": "PartySummary[]",
+              "optional": false,
+              "summary": "For a person, the companies it speaks for.",
+              "default": ""
+            },
+            {
+              "name": "notes",
+              "type": "PartyNote[]",
+              "optional": false,
+              "summary": "Newest first.",
+              "default": ""
+            },
+            {
+              "name": "createdAt",
+              "type": "Date",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-account-card",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyAccountCard",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-account-card",
+          "signatures": ["PartyAccountCard(properties: PartyAccountCardProperties): Element"],
+          "summary": "Whether a party is linked to an Account: Linked (they see their work when signed in), or Not Linked (it links by\nitself when they sign in with one of its emails); with `onUnlink`, an Unlink button that shows the change at once\nand takes it back if refused.",
+          "examples": ["<PartyAccountCard locale=\"en\" party={readParty(database, id)} onUnlink={unlink} />"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyAccountCardProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-account-card/type",
+          "signatures": ["interface PartyAccountCardProperties"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "locale",
+              "type": "PartyLocale",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party",
+              "type": "Promise<Party>",
+              "optional": false,
+              "summary": "The party, on its way (`readParty`).",
+              "default": ""
+            },
+            {
+              "name": "onUnlink",
+              "type": "() => Promise<ScreenAnswer>",
+              "optional": true,
+              "summary": "Takes the link away (a server action around `unlinkParty`); without it, no Unlink button.",
+              "default": ""
+            },
+            {
+              "name": "hideTitle",
+              "type": "boolean",
+              "optional": true,
+              "summary": "Draws the card without its own title, for a page whose section heading already says it.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-badges",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyBadges",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-badges",
+          "signatures": ["PartyBadges(properties: PartyBadgesProperties): Element"],
+          "summary": "What a party is, as small badges: its kind, its roles, and whether an Account is linked.",
+          "examples": ["<PartyBadges locale=\"en\" party={summary} />"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyBadgesProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-badges/type",
+          "signatures": ["interface PartyBadgesProperties"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "locale",
+              "type": "PartyLocale",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party",
+              "type": "Pick<PartySummary, \"kind\" | \"roles\" | \"linked\">",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-card",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyCard",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-card",
+          "signatures": ["PartyCard(properties: PartyCardProperties): Element"],
+          "summary": "One party on a card: its Name (a link to its page with `href`), what it is (`PartyBadges`) and its main email; while\nit is on its way, skeletons the size of its values. For a job's client, an order's supplier, a list.",
+          "examples": ["<PartyCard locale=\"en\" party={client} href={`/en/client/${client.id}`} />"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyCardProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-card/type",
+          "signatures": ["interface PartyCardProperties"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "locale",
+              "type": "PartyLocale",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party",
+              "type": "PartySummary | undefined",
+              "optional": false,
+              "summary": "The party (undefined while on its way: skeletons the size of its values).",
+              "default": ""
+            },
+            {
+              "name": "href",
+              "type": "string",
+              "optional": true,
+              "summary": "Where its Name leads (the party's page).",
+              "default": ""
+            },
+            {
+              "name": "action",
+              "type": "ReactNode",
+              "optional": true,
+              "summary": "A button beside it, centered on the card's height (Change Client).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-create",
+      "summary": "",
+      "exports": [
+        {
+          "name": "createParty",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-create",
+          "signatures": [
+            "createParty(database: Kysely<PartyDatabase>, properties: PartyInput, options?: TelephoneOptions): Promise<string>"
+          ],
+          "summary": "Creates a party (a client may exist long before it has an Account) with its kind and whatever details are given,\nall or nothing, and returns its id. Values are checked and kept normalized (see `writePartyDetails`); a wrong one\nthrows a `PartyRefusal`.",
+          "examples": [
+            "const partyId = await createParty(database, {\n  name: \"Ana Silva\",\n  kind: \"person\",\n  roles: [\"client\"],\n  emails: [\"ana@example.com\"],\n  telephones: [\"912 345 678\"],\n}, { callingCode: \"351\" });"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-database",
+      "summary": "",
+      "exports": [
+        {
+          "name": "AuditColumns",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface AuditColumns"],
+          "summary": "The four audit columns every table has, kept by the audit trigger.",
+          "examples": [],
+          "members": [
+            {
+              "name": "created_at",
+              "type": "ColumnType<Date, string | Date | undefined, never>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "created_by",
+              "type": "ColumnType<string | null, string | null | undefined, never>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "last_updated_at",
+              "type": "ColumnType<Date | null, never, never>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "last_updated_by",
+              "type": "ColumnType<string | null, never, never>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "Row",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface Row extends AuditColumns"],
+          "summary": "A row's own id: a UUIDv7 the database makes unless given.",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "Generated<string>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyMark",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyMark extends Row"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "party_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyTable extends Row"],
+          "summary": "A row's own id: a UUIDv7 the database makes unless given.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyTaxNumberTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyTaxNumberTable extends PartyMark"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "country_code",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyEmailTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyEmailTable extends PartyMark"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "address",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyEmailMainTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyEmailMainTable extends PartyMark"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "party_email_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyTelephoneTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyTelephoneTable extends PartyMark"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "value",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "AddressTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface AddressTable extends Row"],
+          "summary": "A row's own id: a UUIDv7 the database makes unless given.",
+          "examples": [],
+          "members": [
+            {
+              "name": "line_1",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "postal_code",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "locality",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "country_code",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "AddressLine2Table",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface AddressLine2Table extends Row"],
+          "summary": "A row's own id: a UUIDv7 the database makes unless given.",
+          "examples": [],
+          "members": [
+            {
+              "name": "address_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyAddressTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyAddressTable extends PartyMark"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "address_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyNoteTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyNoteTable extends PartyMark"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "text",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyLanguageTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyLanguageTable extends PartyMark"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "language_identifier",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyAccountTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyAccountTable extends PartyMark"],
+          "summary": "A table holding nothing but the Party it marks (a type or a role).",
+          "examples": [],
+          "members": [
+            {
+              "name": "account_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyContactPersonTable",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyContactPersonTable extends Row"],
+          "summary": "A row's own id: a UUIDv7 the database makes unless given.",
+          "examples": [],
+          "members": [
+            {
+              "name": "company_party_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "person_party_id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyDatabase",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-database/type",
+          "signatures": ["interface PartyDatabase"],
+          "summary": "The tables of party-web-library, in the schema they were migrated into (the connection's search path).",
+          "examples": [],
+          "members": [
+            {
+              "name": "party",
+              "type": "PartyTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_person",
+              "type": "PartyMark",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_company",
+              "type": "PartyMark",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_tax_number",
+              "type": "PartyTaxNumberTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_email",
+              "type": "PartyEmailTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_email_main",
+              "type": "PartyEmailMainTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_telephone",
+              "type": "PartyTelephoneTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "address",
+              "type": "AddressTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "address_line_2",
+              "type": "AddressLine2Table",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_address",
+              "type": "PartyAddressTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_billing_address",
+              "type": "PartyAddressTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_note",
+              "type": "PartyNoteTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_language",
+              "type": "PartyLanguageTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_client",
+              "type": "PartyMark",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_supplier",
+              "type": "PartyMark",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_referrer",
+              "type": "PartyMark",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_account",
+              "type": "PartyAccountTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party_contact_person",
+              "type": "PartyContactPersonTable",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-delete",
+      "summary": "",
+      "exports": [
+        {
+          "name": "deleteParty",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-delete",
+          "signatures": ["deleteParty(database: Kysely<PartyDatabase>, partyId: string): Promise<void>"],
+          "summary": "Deletes a party with everything it holds (its emails, telephones, notes, roles, Account link; its addresses wait for\n`deleteUnusedAddresses`). Throws `PartyRefusal(\"party-missing\")` when there is none, and `\"party-in-use\"` while\nsomething else still needs it (a job or an order whose key restricts it): those go first.",
+          "examples": ["await deleteParty(database, partyId);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-detail-card",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyDetailCard",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-detail-card",
+          "signatures": ["PartyDetailCard(properties: PartyDetailCardProperties): Element"],
+          "summary": "A party's details on a card, headed by its Name: read-only (`PartyDetailView`) with Edit, then `PartyFields` with\nSave and Cancel; Save shows the new values at once, marked as saving, and a refusal brings the form back with its\nreason, on the field it is about too, and says it in a notification. The card shows at once; the details stream in.",
+          "examples": ["<PartyDetailCard locale=\"en\" party={readParty(database, id)} onSave={saveParty} />"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyDetailCardProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-detail-card/type",
+          "signatures": [
+            "interface PartyDetailCardProperties extends Omit<PartyFieldsProperties, \"party\" | \"defaultRoles\">"
+          ],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "party",
+              "type": "Promise<Party>",
+              "optional": false,
+              "summary": "The party, on its way (`readParty`).",
+              "default": ""
+            },
+            {
+              "name": "onSave",
+              "type": "(update: PartyUpdate) => Promise<ScreenAnswer>",
+              "optional": false,
+              "summary": "Saves a change (a server action around `updateParty`): null once saved, or why not.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-detail-view",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyDetailView",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-detail-view",
+          "signatures": ["PartyDetailView(properties: PartyDetailViewProperties): Element"],
+          "summary": "A party's details read-only, as a list of terms: Kind, Roles, Tax Number, Emails (the main one first), Telephones,\nAddresses (the billing one marked) and Language; \"None\" where there is nothing.",
+          "examples": ["<PartyDetailView locale=\"en\" values={party} />"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyDetailValues",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-detail-view/type",
+          "signatures": ["interface PartyDetailValues"],
+          "summary": "What the details show: a party's values, stored or as just typed.",
+          "examples": [],
+          "members": [
+            {
+              "name": "kind",
+              "type": "PartyKind",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "roles",
+              "type": "PartyRole[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "taxNumber",
+              "type": "TaxNumber | null",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "emails",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "telephones",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "addresses",
+              "type": "PartyAddressInput[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "language",
+              "type": "string | null",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyDetailViewProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-detail-view/type",
+          "signatures": ["interface PartyDetailViewProperties"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "locale",
+              "type": "PartyLocale",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "values",
+              "type": "PartyDetailValues",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-detail-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writePartyDetails",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-detail-write",
+          "signatures": [
+            "writePartyDetails(database: Database, partyId: string, details: PartyDetails, options?: TelephoneOptions): Promise<void>"
+          ],
+          "summary": "Writes a party's details, each one given replacing what was there (a list as a whole; `null` removes a value), in\nthe transaction it is given: the kind (refused when a switch would leave contact persons wrong), roles, tax number\n(refused when another party has it), emails (the first the main one), telephones, addresses (one that reads the same\nkeeps its row; at most one billing address), language and, for a company, its contact persons. Every value is\nchecked first and refused with a `PartyRefusal`.",
+          "examples": [
+            "await writePartyDetails(transaction, partyId, { roles: [\"client\"], emails: [\"ana@example.com\"] });"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyDetails",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-detail-write/type",
+          "signatures": ["type PartyDetails = Omit<PartyUpdate, \"partyId\" | \"name\">"],
+          "summary": "The details `writePartyDetails` writes: whatever is given, replacing what was there.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyOptions",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-detail-write/type",
+          "signatures": ["type PartyOptions = TelephoneOptions"],
+          "summary": "How party functions read what people type.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-fields",
+      "summary": "",
+      "exports": [
+        {
+          "name": "partyRefusalField",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-fields",
+          "signatures": ["partyRefusalField(reason: string): PartyField | null"],
+          "summary": "The field of `PartyFields` a party's refusal is about (`tax-number-taken` → `tax-number`), or null when it is about\nnone.",
+          "examples": ["partyRefusalField(\"email-invalid\"); // \"emails\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyFields",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-fields",
+          "signatures": ["PartyFields(properties: PartyFieldsProperties): Element"],
+          "summary": "A party's fields, named for `readPartyForm` and `readPartyUpdate`: Name, Kind, Roles, Emails and Telephones (one per\nline, the first email the main one), Tax Number and its country, one Address (an edited party's first) with its\nbilling mark, and Language. Filled from `party` when editing one. A new party's Kind starts as `defaultKind`\n(Person by default), or as none to choose (`null`), with `kindError` under it when it is missing. A `refusal` (the\nserver's answer to the last save) shows on the field it is about.",
+          "examples": [
+            "<form onSubmit={…}><PartyFields locale=\"en\" defaultRoles={[\"client\"]} defaultCountryCode=\"PT\" /></form>"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyFieldsProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-fields/type",
+          "signatures": ["interface PartyFieldsProperties"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "locale",
+              "type": "PartyLocale",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "party",
+              "type": "Party",
+              "optional": true,
+              "summary": "The party being edited (its values fill the fields); none for a new one.",
+              "default": ""
+            },
+            {
+              "name": "defaultRoles",
+              "type": "PartyRole[]",
+              "optional": true,
+              "summary": "The roles a new party starts with (a client, in the Clients area).",
+              "default": ""
+            },
+            {
+              "name": "defaultKind",
+              "type": "PartyKind | null",
+              "optional": true,
+              "summary": "The kind a new party starts as (`person` by default; a supplier is mostly a `company`); null for none, so it must be\nchosen.",
+              "default": ""
+            },
+            {
+              "name": "kindError",
+              "type": "string",
+              "optional": true,
+              "summary": "Why the Kind can't be taken (none chosen), shown under it.",
+              "default": ""
+            },
+            {
+              "name": "refusal",
+              "type": "ScreenRefusal | null",
+              "optional": true,
+              "summary": "The server's refusal of the last save, shown on the field it is about (`partyRefusalField`); none by default.",
+              "default": ""
+            },
+            {
+              "name": "onKindChange",
+              "type": "(kind: PartyKind) => void",
+              "optional": true,
+              "summary": "Called when a Kind is chosen.",
+              "default": ""
+            },
+            {
+              "name": "defaultCountryCode",
+              "type": "string",
+              "optional": true,
+              "summary": "The country a new address and tax number start in (ISO 3166-1 alpha-2, `PT`).",
+              "default": ""
+            },
+            {
+              "name": "languages",
+              "type": "readonly (\"en\" | \"pt\")[]",
+              "optional": true,
+              "summary": "The languages its emails may be in (BCP 47 identifiers with words in `PARTY_WORDS.language`: `en`, `pt`).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PartyField",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-fields/type",
+          "signatures": ["type PartyField = \"name\" | \"emails\" | \"telephones\" | \"tax-number\" | \"line-1\""],
+          "summary": "A field a refusal can be about: its form name.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-form",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyForm",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-form",
+          "signatures": ["PartyForm(properties: PartyFormProperties): Element"],
+          "summary": "The form that adds a party (a client before any Account, a supplier, a referrer): `PartyFields` and Create, with a\nspinner on Create while it saves, and a notification of the result; the form empties once the party is made. With\n`defaultKind={null}` the Kind must be chosen: Create without one says so under it and sends nothing. A refusal also\nshows on the field it is about (a tax number another party has, on Tax Number), everything typed kept.",
+          "examples": ["<PartyForm locale=\"en\" defaultRoles={[\"client\"]} onCreate={createClient} />"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyFormProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-form/type",
+          "signatures": ["interface PartyFormProperties extends Omit<PartyFieldsProperties, \"party\">"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "onCreate",
+              "type": "(input: PartyInput) => Promise<ScreenAnswer>",
+              "optional": false,
+              "summary": "Creates the party (a server action around `createParty`): null once made, or why not.",
+              "default": ""
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "optional": true,
+              "summary": "The card's title (\"Add Party\", \"Add Client\"); the words' Add Party by default.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-form-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readPartyForm",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-form-read",
+          "signatures": ["readPartyForm(form: FormData): PartyInput"],
+          "summary": "A new party from `PartyFields`' form (the server checks every value).",
+          "examples": ["const input = readPartyForm(new FormData(form));"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "readPartyUpdate",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-form-read",
+          "signatures": ["readPartyUpdate(form: FormData, party: Party): PartyFormUpdate"],
+          "summary": "A change to a party from `PartyFields`' form: what the form holds replaces what was there (an empty tax number or\nlanguage removes it); the address the form edits is the party's first, and its other addresses stay (one marked\nbilling in the form takes the mark from them).",
+          "examples": ["const update = readPartyUpdate(new FormData(form), party);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyFormUpdate",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-form-read/type",
+          "signatures": ["interface PartyFormUpdate extends PartyUpdate"],
+          "summary": "A change read from a party's form: every value is there, as the form holds it.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "kind",
+              "type": "PartyKind",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "roles",
+              "type": "PartyRole[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "taxNumber",
+              "type": "TaxNumber | null",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "emails",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "telephones",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "addresses",
+              "type": "PartyAddressInput[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "language",
+              "type": "string | null",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-link",
+      "summary": "",
+      "exports": [
+        {
+          "name": "linkParty",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-link",
+          "signatures": [
+            "linkParty(database: Kysely<PartyDatabase>, properties: { partyId: string; accountId: string }): Promise<void>"
+          ],
+          "summary": "Links a party to an Account (staff's choice; signing in links by email on its own, see `linkPartyOnSignIn`): the\nperson signed in as that Account then sees the party's quotations, jobs and payments. Linking the same pair again\nchanges nothing. Throws `PartyRefusal(\"party-missing\")`, `\"party-linked\"` (the party has another Account) or\n`\"account-taken\"` (the Account has another party).",
+          "examples": ["await linkParty(database, { partyId, accountId });"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-list",
+      "summary": "",
+      "exports": [
+        {
+          "name": "listParties",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-list",
+          "signatures": [
+            "listParties(database: Kysely<PartyDatabase>, properties?: PartyListInput): Promise<Page<PartySummary>>"
+          ],
+          "summary": "A page of parties as lists show them (`PartySummary`), in alphabetical order of their Names (case aside), up to 100\nat a time (`readPage`): all of them, those with one role, or those whose Name, an email or the tax number holds\nevery word searched (case aside). Throws `PageInputError` for a wrong `limit` or `cursor`.",
+          "examples": [
+            "const page = await listParties(database, { role: \"client\", search: \"silva\" });\nconst next = await listParties(database, { role: \"client\", search: \"silva\", cursor: page.nextCursor });"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyListInput",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-list/type",
+          "signatures": ["interface PartyListInput extends PageInput"],
+          "summary": "Which parties to list, and which page.",
+          "examples": [],
+          "members": [
+            {
+              "name": "role",
+              "type": "PartyRole",
+              "optional": true,
+              "summary": "Only the parties with this role (clients, suppliers or referrers); all when left out.",
+              "default": ""
+            },
+            {
+              "name": "search",
+              "type": "string",
+              "optional": true,
+              "summary": "Only the parties whose Name, an email or the tax number holds every one of these words (case aside).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-merge",
+      "summary": "",
+      "exports": [
+        {
+          "name": "mergeParties",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-merge",
+          "signatures": [
+            "mergeParties(database: Database, properties: { partyId: string; mergedPartyId: string }): Promise<void>"
+          ],
+          "summary": "Merges a party into another (the same client entered twice), all or nothing: the merged party's roles, emails,\ntelephones, addresses, notes, contact persons and companies join the kept party's; its tax number, language,\nbilling address and Account link move over when the kept party has none; and whatever other libraries keep about it\n(every foreign key to `party`, in any schema) points at the kept party. Then the merged party is deleted. Throws\n`PartyRefusal(\"merge-same\")`, `\"party-missing\"`, or `\"merge-conflict\"` when the two can't become one (each linked\nto an Account, each with a tax number, contact persons the kept party's kind can't hold, or another table holding\nboth once where it may hold one).",
+          "examples": ["await mergeParties(database, { partyId: keptId, mergedPartyId: duplicateId });"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-migrate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "migrateParty",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-migrate",
+          "signatures": ["migrateParty(database: Kysely<Schema>, options?: PartyMigrationOptions): Promise<string[]>"],
+          "summary": "Brings the parties' tables up to date in their schema (`platform` unless told; made when missing): forward only, in\none transaction behind a lock, refusing an edited or removed migration, recorded in `<schema>.party_migration`. It\nruns on one connection with the schema first in its search path, then puts that connection's search path back.\nReturns the names it applied. Run it as a deploy step, before the new code serves anyone.",
+          "examples": [
+            "await migrateParty(database, { schema: \"platform\" }); // [\"0001-party\"], or [] when up to date"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-migration",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PARTY_MIGRATION_TABLE",
+          "kind": "constant",
+          "import": "@sharadox/party-web-library/party-migration",
+          "signatures": ["PARTY_MIGRATION_TABLE: \"party_migration\""],
+          "summary": "The table that records which party migrations a database has applied, in the parties' schema.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PARTY_TABLES",
+          "kind": "constant",
+          "import": "@sharadox/party-web-library/party-migration",
+          "signatures": [
+            "PARTY_TABLES: readonly [\"party\", \"party_person\", \"party_company\", \"party_client\", \"party_supplier\", \"party_referrer\", \"party_tax_number\", \"party_email\", \"party_email_main\", \"…"
+          ],
+          "summary": "Every table the party migrations make (besides the migration records).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "createPartyMigrations",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-migration",
+          "signatures": ["createPartyMigrations(properties?: PartyMigrationOptions): Migration[]"],
+          "summary": "party-web-library's migrations, forward only, for `migrate` (or `migrateParty`, which runs them in the right\nschema): the parties' tables in `schema` (`platform` unless told), `party_account` referencing `accountTable`\n(`account.account`) and the audit columns `actorTable` (`account.application_account`), with the actor setting\n`<schema>.actor`. The same options must be given every time, or the migrations read as changed.",
+          "examples": ["await migrate(database, createPartyMigrations(), { table: PARTY_MIGRATION_TABLE });"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyMigrationOptions",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-migration/type",
+          "signatures": ["interface PartyMigrationOptions"],
+          "summary": "Where party-web-library's tables go, and what they reference outside it.",
+          "examples": [],
+          "members": [
+            {
+              "name": "schema",
+              "type": "string",
+              "optional": true,
+              "summary": "The schema of the tables (`platform` by default).",
+              "default": ""
+            },
+            {
+              "name": "accountTable",
+              "type": "string",
+              "optional": true,
+              "summary": "The accounts' table, which `party_account` references (`account.account` by default).",
+              "default": ""
+            },
+            {
+              "name": "actorTable",
+              "type": "string",
+              "optional": true,
+              "summary": "The table of whoever acts, which the audit columns reference (`account.application_account` by default).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-name-normalize",
+      "summary": "",
+      "exports": [
+        {
+          "name": "normalizePartyName",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-name-normalize",
+          "signatures": ["normalizePartyName(value: string): string"],
+          "summary": "A party's Name as kept: trimmed, runs of spaces joined, 1 to 200 characters. Throws\n`PartyRefusal(\"name-invalid\")` otherwise.",
+          "examples": ["normalizePartyName(\" Ana  Silva \"); // \"Ana Silva\""],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-note-add",
+      "summary": "",
+      "exports": [
+        {
+          "name": "addPartyNote",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-note-add",
+          "signatures": [
+            "addPartyNote(database: Kysely<PartyDatabase>, properties: { partyId: string; text: string }): Promise<string>"
+          ],
+          "summary": "Adds a note to a party (who wrote it is the transaction's actor, in `created_by`) and returns its id. Throws\n`PartyRefusal(\"note-invalid\")` for an empty note or one over 10,000 characters, and `\"party-missing\"`.",
+          "examples": [
+            "const noteId = await addPartyNote(database, { partyId, text: \"Prefers mornings for deliveries.\" });"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-note-delete",
+      "summary": "",
+      "exports": [
+        {
+          "name": "deletePartyNote",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-note-delete",
+          "signatures": [
+            "deletePartyNote(database: Kysely<PartyDatabase>, properties: { partyId: string; noteId: string }): Promise<void>"
+          ],
+          "summary": "Deletes one of a party's notes. Throws `PartyRefusal(\"note-missing\")` when that party has no such note.",
+          "examples": ["await deletePartyNote(database, { partyId, noteId });"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-note-list",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyNoteList",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-note-list",
+          "signatures": ["PartyNoteList(properties: PartyNoteListProperties): Element"],
+          "summary": "A party's notes on a card, newest first, each with its time and Delete; Add Note first, then the note's field with\nSave and Cancel. An added note shows at once and a deleted one goes at once (with a loader until the server\nanswers), both taken back if refused, with a notification either way.",
+          "examples": [
+            "<PartyNoteList locale=\"en\" notes={party.then(({ notes }) => notes)} onAdd={addNote} onDelete={deleteNote} />"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyNoteListProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-note-list/type",
+          "signatures": ["interface PartyNoteListProperties"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "locale",
+              "type": "PartyLocale",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "notes",
+              "type": "Promise<PartyNote[]>",
+              "optional": false,
+              "summary": "The party's notes, newest first, on their way (`readParty`'s `notes`).",
+              "default": ""
+            },
+            {
+              "name": "onAdd",
+              "type": "(text: string) => Promise<ScreenAnswer>",
+              "optional": false,
+              "summary": "Adds a note (a server action around `addPartyNote`): null once added, or why not.",
+              "default": ""
+            },
+            {
+              "name": "onDelete",
+              "type": "(noteId: string) => Promise<ScreenAnswer>",
+              "optional": false,
+              "summary": "Deletes a note (a server action around `deletePartyNote`).",
+              "default": ""
+            },
+            {
+              "name": "timeZone",
+              "type": "string",
+              "optional": true,
+              "summary": "The time zone dates are shown in (the company's, `Europe/Lisbon`); the reader's by default.",
+              "default": ""
+            },
+            {
+              "name": "hideTitle",
+              "type": "boolean",
+              "optional": true,
+              "summary": "Draws the card without its own title, for a page whose section heading already says it.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-operation",
+      "summary": "",
+      "exports": [
+        {
+          "name": "createPartyOperations",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-operation",
+          "signatures": [
+            "createPartyOperations(options?: TelephoneOptions): { party-list; party-read; party-create; party-update; party-delete; party-link; party-unlink; party-merge; … 2 more }"
+          ],
+          "summary": "The party operations, each declared once for an application's operation registry (its API routes, server actions,\nOpenAPI and `llms.txt`): `party-list`, `party-read`, `party-create`, `party-update`, `party-delete`, `party-link`,\n`party-unlink`, `party-merge`, `party-note-add` and `party-note-delete`. Each names the way of the Action it needs;\nthe application decides which Action (a client's or a supplier's), checks it, parses the input with `input`, and\nanswers a `PartyRefusal` as a refusal (`{ \"refused\": reason }`). `options` reads telephones typed without their\ncountry (`callingCode`).",
+          "examples": [
+            "const operations = createPartyOperations({ callingCode: \"351\" });\nconst create = operations[\"party-create\"];\nconst answer = await create.run(database, create.input.parse(body)); // { partyId }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyOperationWay",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-operation/type",
+          "signatures": ["type PartyOperationWay = \"create\" | \"read\" | \"write\" | \"delete\""],
+          "summary": "The four ways of an Action in the account system.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyOperation",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-operation/type",
+          "signatures": ["interface PartyOperation"],
+          "summary": "One operation an API (and an agent) can call, declared once: its name (`<object>-<verb>`, served at\n`/api/<object>/<verb>`), the way of the Action it needs (the application picks the Action: `client`, `supplier`…),\nwhat it does, its input and output schemas, and what runs it with the parsed input.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "way",
+              "type": "PartyOperationWay",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "description",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "input",
+              "type": "Input",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "output",
+              "type": "Output",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "run",
+              "type": "(database: Kysely<PartyDatabase>, input: output<Input>) => Promise<output<Output>>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readParty",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-read",
+          "signatures": ["readParty(database: Kysely<PartyDatabase>, partyId: string): Promise<Party | null>"],
+          "summary": "A party with everything it holds (`Party`), or null when there is none with that id: its kind and roles, tax number,\nemails (the main one first), telephones, addresses (with the billing one marked), language, linked Account,\ncontact persons or companies, and notes (newest first).",
+          "examples": ["const party = await readParty(database, partyId);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-refusal",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyRefusal",
+          "kind": "class",
+          "import": "@sharadox/party-web-library/party-refusal",
+          "signatures": ["class PartyRefusal extends Error"],
+          "summary": "What a party function throws when it refuses: an expected answer for the caller (an API's 400 or 409, a screen's\nnotification), never a crash.",
+          "examples": ["throw new PartyRefusal(\"tax-number-taken\");"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "isPartyRefusal",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-refusal",
+          "signatures": ["isPartyRefusal(error: unknown): error is PartyRefusal"],
+          "summary": "Whether something thrown is a `PartyRefusal`.",
+          "examples": ["if (isPartyRefusal(error)) return { refused: error.reason };"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyRefusalReason",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-refusal/type",
+          "signatures": [
+            "type PartyRefusalReason = \"party-missing\" | \"note-missing\" | \"name-invalid\" | \"email-invalid\" | \"telephone-invalid\" | \"tax-number-invalid\" | \"address-invalid\" | \"language-invalid\" | \"not…"
+          ],
+          "summary": "Why a party function refused (a reason key; words for it come from `PARTY_WORDS` or the application):\n\n- `party-missing`, `note-missing`: no such party, or no such note of that party;\n- `name-invalid`, `email-invalid`, `telephone-invalid`, `tax-number-invalid`, `address-invalid`, `language-invalid`,\n  `note-invalid`: a value that isn't one;\n- `billing-address-invalid`: more than one billing address;\n- `contact-person-invalid`: a contact person that isn't a person, or given to a party that isn't a company (or a\n  type switch that would leave one so);\n- `tax-number-taken`: another party has that tax number;\n- `party-in-use`: something else (a job, an order) still needs the party;\n- `party-linked`: the party is linked to another Account; `account-taken`: the Account is linked to another party;\n- `merge-same`: a party merged into itself; `merge-conflict`: two parties that can't become one (two Accounts, two\n  tax numbers, kinds that disagree with their contact persons, or something else holding both once).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-sign-in-link",
+      "summary": "",
+      "exports": [
+        {
+          "name": "linkPartyOnSignIn",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-sign-in-link",
+          "signatures": [
+            "linkPartyOnSignIn(database: Kysely<PartyDatabase>, properties: { accountId: string; readVerifiedEmails: VerifiedEmailRead }): Promise<PartySignInLink>"
+          ],
+          "summary": "Links a signed-in Account to its party by email, for a client who existed before having an Account: the Account's\nverified emails (proven by the account system's codes, so a match proves ownership; read through the injected\n`readVerifiedEmails`, so this library doesn't depend on the account system) are compared, in lowercase, with the\nemails of parties that have no Account yet. Exactly one such party is linked; several link none (`ambiguous`, for\nstaff to choose). An Account already linked costs one read. Call it on a signed-in Account's requests until it has\nits party; the caller says what came of it (a Communication, a staff task).",
+          "examples": [
+            "const link = await linkPartyOnSignIn(database, {\n  accountId: access.accountId,\n  readVerifiedEmails: (accountId) => readVerifiedEmails(accountDatabase, accountId),\n});\nif (link.outcome === \"linked\") await sendYourWorkIsHere(access.accountId);"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "VerifiedEmailRead",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-sign-in-link/type",
+          "signatures": ["type VerifiedEmailRead = (accountId: string) => Promise<string[]>"],
+          "summary": "The Account's verified emails, from the account system (account-web-library's `readVerifiedEmails`).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartySignInLink",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-sign-in-link/type",
+          "signatures": [
+            "type PartySignInLink = { outcome: \"already-linked\"; partyId: string } | { outcome: \"linked\"; partyId: string } | { outcome: \"ambiguous\"; partyIds: string[] } | { outcome: \"none\" }"
+          ],
+          "summary": "What `linkPartyOnSignIn` found:\n\n- `already-linked`: the Account had its party;\n- `linked`: exactly one unlinked party had one of its verified emails, and is now linked (tell the person: \"Your Work\n  Is Here\");\n- `ambiguous`: several unlinked parties had them, and none was linked (ask staff to choose, `partyIds`);\n- `none`: no unlinked party had them.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-summary-select",
+      "summary": "",
+      "exports": [
+        {
+          "name": "selectPartySummaries",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-summary-select",
+          "signatures": [
+            "selectPartySummaries(database: Kysely<PartyDatabase>): SelectQueryBuilder<{ party: PartyTable; party_person: PartyMark; party_company: PartyMark; party_client: PartyMark; party_supplier: PartyMark; party_referrer: P…"
+          ],
+          "summary": "A query of parties as lists show them (`PartySummaryRow`: the Name, the main email, the kind, the roles and whether\nan Account is linked), to filter and order further.",
+          "examples": ["const rows = await selectPartySummaries(database).where(\"party.id\", \"in\", ids).execute();"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "toPartySummary",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-summary-select",
+          "signatures": ["toPartySummary(properties: PartySummaryRow): PartySummary"],
+          "summary": "A summary row as a `PartySummary`.",
+          "examples": ["const summaries = rows.map(toPartySummary);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartySummaryRow",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-summary-select/type",
+          "signatures": ["interface PartySummaryRow"],
+          "summary": "A row of `selectPartySummaries`.",
+          "examples": [],
+          "members": [
+            {
+              "name": "id",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "email",
+              "type": "string | null",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "company",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "client",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "supplier",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "referrer",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "linked",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-table",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PartyTable",
+          "kind": "component",
+          "import": "@sharadox/party-web-library/party-table",
+          "signatures": ["PartyTable(properties: PartyTableProperties): Element"],
+          "summary": "Parties in a table (cards on a phone): Name (a link to the party's page), Kind, Roles, Email and Account, a page at\na time as the list's end nears. Skeleton rows while the first page is on its way; an empty state with `addAction`\nwhen there is none.",
+          "examples": [
+            "<PartyTable locale=\"en\" caption=\"Clients\" parties={listParties(database, { role: \"client\" })}\n  readPartyPage={readClientPage} partyHref={({ id }) => `/en/client/${id}`} />"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyTableProperties",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/party-table/type",
+          "signatures": ["interface PartyTableProperties"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "locale",
+              "type": "PartyLocale",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "parties",
+              "type": "Promise<Page<PartySummary>>",
+              "optional": false,
+              "summary": "The first page, on its way (`listParties`).",
+              "default": ""
+            },
+            {
+              "name": "readPartyPage",
+              "type": "PageRead<PartySummary>",
+              "optional": false,
+              "summary": "Reads the next page (a server action around `listParties` with the same filters), as the list's end nears.",
+              "default": ""
+            },
+            {
+              "name": "partyHref",
+              "type": "(party: PartySummary) => string",
+              "optional": false,
+              "summary": "A party's page.",
+              "default": ""
+            },
+            {
+              "name": "caption",
+              "type": "string",
+              "optional": true,
+              "summary": "What the table holds (\"Clients\"); the words' Parties by default.",
+              "default": ""
+            },
+            {
+              "name": "addAction",
+              "type": "ReactNode",
+              "optional": true,
+              "summary": "The way to add the first one, shown when there is none (an Add button).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-unlink",
+      "summary": "",
+      "exports": [
+        {
+          "name": "unlinkParty",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-unlink",
+          "signatures": ["unlinkParty(database: Kysely<PartyDatabase>, partyId: string): Promise<void>"],
+          "summary": "Takes a party's Account link away (the party and the Account both stay); a party without one changes nothing.\nThrows `PartyRefusal(\"party-missing\")` when there is no such party.",
+          "examples": ["await unlinkParty(database, partyId);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-update",
+      "summary": "",
+      "exports": [
+        {
+          "name": "updateParty",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-update",
+          "signatures": [
+            "updateParty(database: Kysely<PartyDatabase>, properties: PartyUpdate, options?: TelephoneOptions): Promise<void>"
+          ],
+          "summary": "Changes a party, all or nothing: whatever is given replaces what was there (a list as a whole; `null` removes the\ntax number or the language), anything left out stays. An address that reads the same keeps its row; a changed one\ngets a new row, so a job or an appointment that points at the old one keeps it. Throws\n`PartyRefusal(\"party-missing\")` when there is no such party, and the refusals of `writePartyDetails`.",
+          "examples": [
+            "await updateParty(database, { partyId, roles: [\"client\", \"referrer\"], emails: [\"ana@example.com\"] });"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "party-words",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PARTY_WORDS",
+          "kind": "constant",
+          "import": "@sharadox/party-web-library/party-words",
+          "signatures": ["PARTY_WORDS: { common; party; field; kind; role; language; account; note; … 1 more }"],
+          "summary": "Every word of the party screens, in English and European Portuguese: Title Case for labels, buttons and headings\n(Portuguese with its small words in lowercase), sentences for the rest. Nothing here names a company.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "say",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-words",
+          "signatures": ["say(text: PartyText, locale: PartyLocale): string"],
+          "summary": "A text in the reader's language.",
+          "examples": ["say(PARTY_WORDS.field.name, \"pt\"); // \"Nome\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "explainPartyRefusal",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/party-words",
+          "signatures": ["explainPartyRefusal(properties: { reason: string }, locale: PartyLocale): string"],
+          "summary": "The words of a refusal's reason (a party function's, or the application's own, which falls back to a generic\nsentence).",
+          "examples": [
+            "explainPartyRefusal({ reason: \"tax-number-taken\" }, \"en\"); // \"Another party has that tax number.\""
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyLocale",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-words/type",
+          "signatures": ["type PartyLocale = \"en\" | \"pt\""],
+          "summary": "The languages the party screens speak.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PartyText",
+          "kind": "type",
+          "import": "@sharadox/party-web-library/party-words/type",
+          "signatures": ["type PartyText = Record<PartyLocale, string>"],
+          "summary": "One text in every language of the screens.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "reference-list",
+      "summary": "",
+      "exports": [
+        {
+          "name": "listReferences",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/reference-list",
+          "signatures": [
+            "listReferences(database: Kysely<Schema>, table: \"party\" | \"address\", excluded: readonly string[]): Promise<Reference[]>"
+          ],
+          "summary": "Every single-column foreign key, in any schema, pointing at `table` (found through the search path, as the\nlibrary's own queries find it), except those of the tables of the same schema named in `excluded`: what other\nlibraries keep about a party or an address, without this library knowing them.",
+          "examples": ["const references = await listReferences(database, \"party\", PARTY_TABLES);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Reference",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/reference-list/type",
+          "signatures": ["interface Reference"],
+          "summary": "A column, somewhere in the database, whose foreign key points at a table's id.",
+          "examples": [],
+          "members": [
+            {
+              "name": "schema",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "table",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "column",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "tax-number-normalize",
+      "summary": "",
+      "exports": [
+        {
+          "name": "normalizeTaxNumber",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/tax-number-normalize",
+          "signatures": ["normalizeTaxNumber(properties: TaxNumber): TaxNumber"],
+          "summary": "A tax number as parties keep it: the country in capitals, the value in capitals without spaces, dots, dashes or the\ncountry's own prefix (`PT123456789` → `123456789`), 2 to 20 letters and digits; a Portuguese NIF's check digit is\nchecked. Throws `PartyRefusal(\"tax-number-invalid\")` otherwise.",
+          "examples": [
+            "normalizeTaxNumber({ countryCode: \"pt\", value: \"PT 501 964 843\" }); // { countryCode: \"PT\", value: \"501964843\" }"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "telephone-normalize",
+      "summary": "",
+      "exports": [
+        {
+          "name": "normalizeTelephone",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/telephone-normalize",
+          "signatures": ["normalizeTelephone(value: string, properties?: TelephoneOptions): string"],
+          "summary": "A telephone number in E.164 (`+351912345678`): spaces, dots, dashes and brackets go, a leading `00` becomes `+`, and\na number without its country gets `callingCode`. Throws `PartyRefusal(\"telephone-invalid\")` for anything else.",
+          "examples": ["normalizeTelephone(\"912 345 678\", { callingCode: \"351\" }); // \"+351912345678\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TelephoneOptions",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/telephone-normalize/type",
+          "signatures": ["interface TelephoneOptions"],
+          "summary": "How to read telephone numbers typed without their country.",
+          "examples": [],
+          "members": [
+            {
+              "name": "callingCode",
+              "type": "string",
+              "optional": true,
+              "summary": "The country calling code a number without one belongs to (`351` for Portugal); none: every number needs one.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "test-party-database",
+      "summary": "",
+      "exports": [
+        {
+          "name": "createTestPartyDatabase",
+          "kind": "function",
+          "import": "@sharadox/party-web-library/test-party-database",
+          "signatures": ["createTestPartyDatabase(): Promise<TestPartyDatabase>"],
+          "summary": "A Postgres in memory (PGlite) with the parties' tables migrated into `platform`, the connection looking there\nfirst, and stand-ins for the account system's `account.account` and `account.application_account` (an id each):\nfor this library's tests, and for any application's tests of parties without the account system.",
+          "examples": [
+            "const memory = await createTestPartyDatabase();\nconst partyId = await createParty(memory.database, { name: \"Ana Silva\", kind: \"person\" });\nawait memory.close();"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TestPartyDatabase",
+          "kind": "interface",
+          "import": "@sharadox/party-web-library/test-party-database/type",
+          "signatures": ["interface TestPartyDatabase extends MemoryDatabase<PartyDatabase>"],
+          "summary": "A migrated parties' database in memory, with stand-ins for the account system's tables.",
+          "examples": [],
+          "members": [
+            {
+              "name": "createAccount",
+              "type": "() => Promise<string>",
+              "optional": false,
+              "summary": "Adds a row to the stand-in `account.account`, returning its id.",
+              "default": ""
+            },
+            {
+              "name": "createActor",
+              "type": "() => Promise<string>",
+              "optional": false,
+              "summary": "Adds a row to the stand-in `account.application_account` (whoever acts, for the audit columns), returning its id.",
+              "default": ""
+            },
+            {
+              "name": "deleteAccount",
+              "type": "(accountId: string) => Promise<void>",
+              "optional": false,
+              "summary": "Deletes a stand-in account (its party link goes with it).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    }
+  ]
+}
